@@ -118,7 +118,7 @@ def new_kiosk():
         db.session.commit()
 
         # 2. ⚡ Intercept & Dispatch to Render Worker (Zero Vercel timeout!)
-        worker_url = os.environ.get('RENDER_WORKER_URL', 'https://marketplace-ai-worker.onrender.com/build')
+        worker_url = os.environ.get('RENDER_WORKER_URL', 'https://marketplace-ai-worker-ko93.onrender.com/build')
         builder_secret = os.environ.get('BUILDER_SECRET_KEY', '')
 
         job_payload = {
