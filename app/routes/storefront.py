@@ -3,21 +3,12 @@ import uuid
 import json
 import secrets
 import markdown
-from app.utils.obfuscate import encode_product_id, decode_product_id
-from app.utils.obfuscate import encode_id, decode_id 
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, abort, flash, Response, current_app
-from flask_login import current_user
+from flask_login import login_required, current_user
 from app import db
-from app.models import Store, Product, StoreAd, Order, OrderItem
+from app.models import Store, Product, StoreAd, Order, OrderItem, User
 from app.utils.whatsapp import clean_phone_number, build_whatsapp_order_link
-from flask_login import login_required, current_user  # 👈 THIS WAS MISSING
-from app import db                                    # 👈 MAKE SURE THIS IS HERE
-from app.models import Product, Store, User           # 👈 MAKE SURE THESE ARE HERE
-
-storefront_bp = Blueprint('storefront', __name__)
-
-# ... (your existing routes) ...
-
+from app.utils.obfuscate import encode_id, decode_id
 
 storefront_bp = Blueprint('storefront', __name__)
 
@@ -32,13 +23,10 @@ def landing():
 @storefront_bp.route('/my-orders')
 @login_required
 def my_orders():
-    # Gate: Only students can access this
     if not current_user.is_student:
         flash('This page is exclusive to verified students.', 'warning')
         return redirect(url_for('dashboard.overview'))
 
-    # Fetch orders placed by this student via the Central Hub
-    # (We filter by customer_name matching their username, and checkout_method)
     orders = Order.query.filter_by(
         customer_name=current_user.username,
         checkout_method='central_hub'
@@ -49,30 +37,24 @@ def my_orders():
 # -------------------------------------------------------------
 # 📤 PUBLIC PRODUCT SHARE LINK
 # -------------------------------------------------------------
-
-
 @storefront_bp.route('/p/<token>')
 def public_product(token):
-    # 1. Decode the token back to the real ID
-    product_id = decode_product_id(token)
+    product_id = decode_id(token)
     
-    # 2. If the token was fake or tampered with, return 404
     if not product_id:
         abort(404)
         
     product = Product.query.get_or_404(product_id)
     store = product.store
     
-    # Security checks
     if not product.is_active or not store.is_active or store.build_status != 'ready':
         abort(404)
         
     return render_template('store/product_share.html', product=product, store=store)
 
-
-
-# ... existing routes ...
-
+# -------------------------------------------------------------
+# 📢 PUBLIC AD SHARE LINK
+# -------------------------------------------------------------
 @storefront_bp.route('/ad/<token>')
 def public_ad(token):
     ad_id = decode_id(token)
@@ -82,18 +64,14 @@ def public_ad(token):
     ad = StoreAd.query.get_or_404(ad_id)
     store = ad.store
     
-    # Security: Don't expose inactive ads or stores
     if not ad.is_active or not store.is_active or store.build_status != 'ready':
         abort(404)
         
-    # Log the click/view for the merchant's analytics
     ad.clicks_count += 1
     db.session.commit()
     
-    # Determine destination (fallback to store catalog if no target link)
     destination = ad.target_link or f"/{store.slug}"
     
-    # Append UTM parameters for external tracking if it's an external link
     if destination.startswith('http'):
         separator = '&' if '?' in destination else '?'
         destination += f"{separator}utm_source=marketplace_ad&utm_medium=banner&utm_campaign={store.slug}"
@@ -101,17 +79,17 @@ def public_ad(token):
     return render_template('store/ad_share.html', ad=ad, store=store, destination=destination)
 
 # -------------------------------------------------------------
-# 🎓 CENTRAL CAMPUS HUB
+# 🎓 CENTRAL CAMPUS HUB (FIXED TO PASS TOKENS)
 # -------------------------------------------------------------
 @storefront_bp.route('/central')
 @login_required
 def central_hub():
     if not current_user.is_student:
-        flash(' The Central Campus Hub is exclusive to verified students.', 'warning')
+        flash('The Central Campus Hub is exclusive to verified students.', 'warning')
         return redirect(url_for('dashboard.account_settings'))
 
     if not current_user.phone_number or not current_user.phone_number.strip():
-        flash(' Please add your WhatsApp phone number in Settings before accessing the Hub.', 'warning')
+        flash('Please add your WhatsApp phone number in Settings before accessing the Hub.', 'warning')
         return redirect(url_for('dashboard.account_settings'))
 
     universities = db.session.query(User.university_name)\
@@ -135,19 +113,28 @@ def central_hub():
 
     page = request.args.get('page', 1, type=int)
     pagination = query.order_by(Product.created_at.desc()).paginate(page=page, per_page=12, error_out=False)
-    products = pagination.items
+    
+    # 🛠️ FIX: Encode IDs into secure tokens BEFORE passing to template
+    products_with_tokens = []
+    for p in pagination.items:
+        products_with_tokens.append({
+            'id': p.id,
+            'name': p.name,
+            'current_price': p.current_price,
+            'store': p.store,
+            'description': p.description,
+            'image': p.image if p.image else '/static/images/default_product.png',
+            'share_token': encode_id(p.id) 
+        })
 
     return render_template(
         'store/central_hub.html', 
-        products=products, 
+        products=products_with_tokens, 
         universities=universities, 
         current_uni=filter_uni,
         current_search=search_query,
         pagination=pagination
     )
-
-
-
 
 # -------------------------------------------------------------
 # 🛒 CENTRAL HUB BULK CHECKOUT
@@ -164,12 +151,11 @@ def central_checkout_bulk():
     if not cart_items:
         return jsonify({'status': 'error', 'message': 'Cart is empty.'}), 400
 
-    # Group cart items by store_id
     orders_by_store = {}
     for item in cart_items:
         product = Product.query.get(item['id'])
         if not product or not product.is_active or not product.store.is_active:
-            continue # Skip invalid products
+            continue 
             
         store_id = product.store.id
         if store_id not in orders_by_store:
@@ -189,7 +175,6 @@ def central_checkout_bulk():
         orders_by_store[store_id]['total'] += subtotal
         orders_by_store[store_id]['summary_lines'].append(f"• {item['qty']}x {product.name} - ₦{subtotal:,.2f}")
 
-    # Create an order for each merchant
     created_orders = []
     for store_id, order_data in orders_by_store.items():
         order_ref = "CH-" + secrets.token_hex(6).upper()
@@ -203,7 +188,7 @@ def central_checkout_bulk():
             status='pending',
             total_amount=order_data['total'],
             items_summary="\n".join(order_data['summary_lines']),
-            checkout_method='central_hub' # 👈 TRIGGERS 200 COIN REWARD FOR MERCHANT
+            checkout_method='central_hub'
         )
         db.session.add(new_order)
         created_orders.append(order_ref)
@@ -216,38 +201,30 @@ def central_checkout_bulk():
         'order_refs': created_orders
     }), 201
 
-
 @storefront_bp.route('/agent-instructions')
 def agent_instructions():
-    """Serves the Marketplace Agent Documentation."""
     doc_path = os.path.join(current_app.static_folder, 'docs', 'marketplace-agent.md')
     
     try:
         with open(doc_path, 'r', encoding='utf-8') as f:
             md_content = f.read()
-        
-        # Convert Markdown to HTML
         html_content = markdown.markdown(md_content, extensions=['fenced_code', 'tables', 'toc'])
     except FileNotFoundError:
-        html_content = "<p>Documentation not found. Please ensure app/static/docs/marketplace-agent.md exists.</p>"
+        html_content = "<p>Documentation not found.</p>"
 
-    # If an AI bot requests it with ?format=raw, give them clean plain text
     if request.args.get('format') == 'raw':
         return Response(md_content, mimetype='text/plain')
 
-    # Otherwise, show the nice HTML page for humans
     return render_template('store/agent_instructions.html', doc_content=html_content)
 
 @storefront_bp.route('/<store_slug>')
 def store_catalog(store_slug):
     store = Store.query.filter_by(slug=store_slug).first_or_404()
 
-    # ⏳ IF STILL ASSEMBLING IN BACKGROUND: CANNOT BE OPENED
     if store.build_status == 'building':
         flash(f'⏳ Hold on! Kiosk "{store.name}" is still being assembled by the AI engine.', 'warning')
         return redirect(url_for('dashboard.overview'))
 
-    # 🔒 PREVIEW MODE / LOCKED CHECK
     is_preview = False
     if not store.is_active:
         is_owner = current_user.is_authenticated and (current_user.id == store.user_id or current_user.is_admin)
@@ -255,7 +232,6 @@ def store_catalog(store_slug):
             return render_template('store/locked.html', store=store, is_owing=store.has_ever_activated)
         is_preview = True
 
-    # Only increment views if it's NOT preview mode (real customer traffic)
     if not is_preview:
         store.views_count += 1
         db.session.commit()
@@ -268,7 +244,6 @@ def store_catalog(store_slug):
         ad.slot_number: ad for ad in store.ads.filter_by(is_active=True).all() if ad.banner_image
     }
 
-    # ✅ FIXED: Actually return the rendered custom HTML if it exists
     if store.custom_html and store.custom_html.strip():
         try:
             from flask import render_template_string
@@ -290,7 +265,6 @@ def store_catalog(store_slug):
             print(f"Template Render Error: {e}")
             flash("Your kiosk had rendering issues. Falling back to default catalog.", 'error')
 
-    # Fallback to default catalog.html if no custom_html
     rendered_default = render_template(
         'store/catalog.html',
         store=store,
@@ -309,14 +283,12 @@ def store_catalog(store_slug):
         
     return rendered_default
 
-
 @storefront_bp.route('/ad/click/<int:ad_id>')
 def click_ad(ad_id):
     ad = StoreAd.query.get_or_404(ad_id)
     ad.clicks_count += 1
     db.session.commit()
     return redirect(ad.target_link or url_for('storefront.store_catalog', store_slug=ad.store.slug))
-
 
 @storefront_bp.route('/<store_slug>/checkout', methods=['POST'])
 def checkout(store_slug):
@@ -395,7 +367,6 @@ def checkout(store_slug):
         "order_ref": order.order_ref,
         "whatsapp_url": whatsapp_url
     })
-
 
 @storefront_bp.route('/receipt/<order_ref>')
 def public_receipt(order_ref):
