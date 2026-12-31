@@ -1,8 +1,18 @@
 {% extends 'base.html' %}
 
-{# 🔧 FORCE ABSOLUTE IMAGE URL FOR SOCIAL CRAWLERS (Vercel Fix) #}
+{# 🔧 BULLETPROOF IMAGE URL HANDLER #}
 {% set raw_img = product.image if product.image else 'default_product.png' %}
-{% set abs_img = raw_img if raw_img.startswith('http') else (request.host_url.rstrip('/') + '/static/images/' + raw_img) %}
+
+{% if raw_img.startswith('http') %}
+    {# It's a Cloudinary or external URL #}
+    {% set abs_img = raw_img %}
+{% elif raw_img.startswith('/') %}
+    {# It's an absolute local path #}
+    {% set abs_img = request.host_url.rstrip('/') + raw_img %}
+{% else %}
+    {# It's just a filename, assume it's in /static/images/ #}
+    {% set abs_img = request.host_url.rstrip('/') + '/static/images/' + raw_img %}
+{% endif %}
 
 {# 🌍 OVERRIDE OG METADATA BLOCKS #}
 {% block og_title %}{{ product.name }} - {{ store.name }}{% endblock %}
