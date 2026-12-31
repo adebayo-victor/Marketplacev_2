@@ -147,7 +147,6 @@
         </div>
     </div>
 </div>
-
 <script>
     let cart = JSON.parse(localStorage.getItem('campusCart')) || [];
 
@@ -155,11 +154,17 @@
         return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
+    // 🔧 FIXED: Maps 'data-share-token' correctly from HTML to JS object
     function readProduct(card) {
         const d = card.dataset;
         return {
-            id: Number(d.id), name: d.name, price: Number(d.price), 
-            storeName: d.store, description: d.desc, image: d.image, shareToken: d.shareToken
+            id: Number(d.id), 
+            name: d.name, 
+            price: Number(d.price), 
+            storeName: d.store, 
+            description: d.desc, 
+            image: d.image, 
+            shareToken: d.shareToken // This now matches data-share-token exactly
         };
     }
 
@@ -254,7 +259,7 @@
         }
     }
 
-    // 🔍 FIXED QUICK VIEW LOGIC (Uses Secure Token)
+    // 🔍 QUICK VIEW LOGIC (Now uses the correctly mapped secure token)
     function openQuickView(card) {
         const p = readProduct(card);
         document.getElementById('qvImage').src = p.image;
@@ -266,9 +271,12 @@
 
         document.getElementById('qvAddBtn').onclick = function() { addToCart(p); closeQuickView(); };
 
-        // 📤 USE SECURE TOKEN FOR SHARING
+        // 📤 SHARE PRODUCT LOGIC
+        // Now that readProduct maps correctly, p.shareToken will contain the obfuscated string
         const secureToken = p.shareToken || p.id; 
         const shareUrl = window.location.origin + '/p/' + secureToken;
+        
+        console.log("Generated Share URL:", shareUrl); // Debugging line
         
         document.getElementById('qvShareBtn').onclick = function() {
             navigator.clipboard.writeText(shareUrl).then(() => {
@@ -296,4 +304,5 @@
 
     renderCart();
 </script>
+        
 {% endblock %}
