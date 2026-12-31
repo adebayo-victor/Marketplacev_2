@@ -204,7 +204,7 @@
                             </td>
                             <td>
                                 <div class="flex items-center gap-0 md:gap-1 whitespace-nowrap">
-                                    <button type="button" onclick="copyProductLink({{ p.id }}, this)" class="link-action !text-brand">📤 SHARE</button>
+                                    <button type="button" onclick="copyShareLink('{{ share_tokens[p.id] }}', this)" class="link-action !text-brand">📤 SHARE</button>
                                     <a href="/{{ kiosk.slug }}/product/{{ p.id }}/flyer" class="link-action !text-[#06b6d4]">FLYER 📸</a>
                                     <a href="/{{ kiosk.slug }}/product/{{ p.id }}/edit" class="link-action !text-brand">EDIT</a>
                                     <form action="/{{ kiosk.slug }}/product/{{ p.id }}/delete" method="post" class="inline m-0" onsubmit="return confirm('Delete this product permanently?');">
@@ -295,7 +295,7 @@
             </div>
         </section>
 
-        <!-- Section 3: Monetization (order matches sidebar) -->
+        <!-- Section 3: Monetization -->
         <section class="section-box" id="ads">
             <div class="mb-5"><p class="eyebrow">03 · Revenue</p><h2 class="sec-title">Monetization (3 Ad Slots)</h2></div>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
@@ -398,7 +398,11 @@
             }).catch(() => { prompt('Copy link:', url); });
         }
         function copyKioskLink(slug, btn) { copyText(window.location.origin + '/' + slug, btn); }
-        function copyProductLink(productId, btn) { copyText(window.location.origin + '/p/' + productId, btn); }
+        
+        // 🛠️ FIXED: Uses secure token instead of raw product ID
+        function copyShareLink(token, btn) { 
+            copyText(window.location.origin + '/p/' + token, btn); 
+        }
 
         (function () {
             const header = document.getElementById('kioskMobileHeader');
