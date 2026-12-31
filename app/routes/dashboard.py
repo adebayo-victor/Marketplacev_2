@@ -1,4 +1,3 @@
-
 import random
 import time
 import os
@@ -6,7 +5,7 @@ import json
 import re
 import urllib.request
 from datetime import datetime, timedelta
-from app.utils.obfuscate import encode_product_id
+from app.utils.obfuscate import encode_id
 from flask import Blueprint, render_template, redirect, url_for, flash, request, abort, jsonify, current_app
 from flask_wtf.csrf import generate_csrf
 from flask_login import login_required, current_user
@@ -35,7 +34,7 @@ def overview():
     return render_template('dashboard/overview.html', kiosks=kiosks)
 
 # -------------------------------------------------------------
-# Checks kisok for expiry, motherfucker, a human wrote some of this code, too, are u shocked, muahahahahaahahaha, [tears of joy] [devil], maybe i sold the code to u or ya my employee, who knows, anyways, i hope i am not making life hard for u and if i am i hope i am paying u enough.
+# Check kiosk for expiry
 # -------------------------------------------------------------
 def check_kiosk_expiry(kiosk):
     """Checks if a kiosk has expired and disables it if so."""
@@ -49,9 +48,6 @@ def check_kiosk_expiry(kiosk):
 # -------------------------------------------------------------
 # OPEN A NEW KIOSK (INSTANT ARRIVAL IN HUB)
 # -------------------------------------------------------------
-# =============================================================
-# 🛍️ KIOSK CREATION & WORKER DISPATCH
-# =============================================================
 @dashboard_bp.route('/kiosk/new', methods=['GET', 'POST'])
 @login_required
 def new_kiosk():
@@ -91,7 +87,6 @@ def new_kiosk():
 
         clean_phone = clean_phone_number(whatsapp)
 
-        # 1. Create the store row in database (locked as 'building')
         store = Store(
             user_id=current_user.id,
             name=name,
@@ -105,7 +100,7 @@ def new_kiosk():
             sections_config=json.dumps(sections_dict),
             is_active=True,
             has_ever_activated=True,
-            build_status='building',  # ⏳ Locked until Render worker finishes!
+            build_status='building',
             custom_html=''
         )
         db.session.add(store)
@@ -117,7 +112,6 @@ def new_kiosk():
 
         db.session.commit()
 
-        # 2. ⚡ Intercept & Dispatch to Render Worker (Zero Vercel timeout!)
         worker_url = os.environ.get('RENDER_WORKER_URL', 'https://marketplace-ai-worker-ko93.onrender.com/build')
         builder_secret = os.environ.get('BUILDER_SECRET_KEY', '')
 
@@ -136,7 +130,6 @@ def new_kiosk():
         }
 
         try:
-            # 1-second timeout: Fire-and-forget handoff to Render
             requests.post(worker_url, json=job_payload, timeout=1.0)
             print(f"⚡ Handed off job for store #{store.id} to Render worker")
         except Exception as e:
@@ -148,16 +141,12 @@ def new_kiosk():
     return render_template('dashboard/kiosk_new.html')
 
 # -------------------------------------------------------------
-#  🔗 A referral route
+# Referral route
 # -------------------------------------------------------------
-
 @dashboard_bp.route('/referrals')
 @login_required
 def referrals():
-    # Get everyone who signed up using this user's code
     referred_users = User.query.filter_by(referred_by_id=current_user.id).order_by(User.created_at.desc()).all()
-    
-    # Generate their unique, full referral link
     host_url = request.host_url.rstrip('/')
     referral_link = f"{host_url}/register?ref={current_user.referral_code}"
     
@@ -168,7 +157,7 @@ def referrals():
 
 
 # -------------------------------------------------------------
-# 💰 FINANCE DASHBOARD (Balance, Ledger, Rewards Shop)
+# FINANCE DASHBOARD
 # -------------------------------------------------------------
 @dashboard_bp.route('/finance')
 @login_required
@@ -189,18 +178,18 @@ def finance():
                            transactions=transactions, 
                            tasks=tasks,
                            inactive_kiosks=inactive_kiosks,
-                           csrf_token=generate_csrf()) # 👈 ADD THIS LINE
+                           csrf_token=generate_csrf())
 
 
 # -------------------------------------------------------------
-# 💸 REDEEM REWARD LOGIC (Debits coins and logs transaction)
+# REDEEM REWARD LOGIC
 # -------------------------------------------------------------
 @dashboard_bp.route('/finance/redeem', methods=['POST'])
 @login_required
 def redeem_task():
     data = request.get_json()
     task_id = data.get('task_id')
-    kiosk_id = data.get('kiosk_id') # NEW: We use ID instead of slug
+    kiosk_id = data.get('kiosk_id')
     
     if not task_id:
         return jsonify({'status': 'error', 'message': 'Invalid task ID.'}), 400
@@ -216,12 +205,10 @@ def redeem_task():
     if wallet.balance < task.price:
         return jsonify({'status': 'error', 'message': 'Insufficient coin balance.'}), 400
         
-    # SPECIAL LOGIC: If redeeming a Kiosk, unlock it!
     if task.name == 'Kiosk Creation':
         if not kiosk_id:
             return jsonify({'status': 'error', 'message': 'Please select a kiosk to unlock.'}), 400
             
-        # Securely find the kiosk and ensure it belongs to this user
         kiosk = Store.query.filter_by(id=kiosk_id, user_id=current_user.id).first()
         if not kiosk:
             return jsonify({'status': 'error', 'message': 'Kiosk not found or not yours.'}), 404
@@ -232,7 +219,6 @@ def redeem_task():
         kiosk.is_active = True
         kiosk.has_ever_activated = True
 
-    # Perform the debit
     wallet.balance -= task.price
     
     tx = Transaction(
@@ -254,12 +240,11 @@ def redeem_task():
     }), 200
 
 # -------------------------------------------------------------
-# ⚡ STATUS CHECKER (Fast non-blocking response for frontend polling)
+# STATUS CHECKER
 # -------------------------------------------------------------
 @dashboard_bp.route('/<kiosk_slug>/build-worker', methods=['GET', 'POST'])
 @login_required
 def execute_build_worker(kiosk_slug):
-    """Fast status reporter so the dashboard JS doesn't trigger heavy AI on Vercel."""
     kiosk = Store.query.filter_by(slug=kiosk_slug).first_or_404()
     if kiosk.user_id != current_user.id and not current_user.is_admin:
         abort(403)
@@ -272,7 +257,7 @@ def execute_build_worker(kiosk_slug):
 
 
 # -------------------------------------------------------------
-# 💳 REAL PAYSTACK ACTIVATION / RENEWAL (₦5,000 / 500,000 KOBO)
+# PAYSTACK ACTIVATION / RENEWAL
 # -------------------------------------------------------------
 @dashboard_bp.route('/<kiosk_slug>/activate/verify')
 @login_required
@@ -310,13 +295,10 @@ def verify_kiosk_activation(kiosk_slug):
                     kiosk.is_active = True
                     kiosk.has_ever_activated = True
                     
-                    # 🗓️ MONTHLY SUBSCRIPTION LOGIC
                     now = datetime.utcnow()
                     if kiosk.expires_at and kiosk.expires_at > now:
-                        # If they renew early, add 30 days to their CURRENT expiry
                         kiosk.expires_at = kiosk.expires_at + timedelta(days=30)
                     else:
-                        # If it's expired or new, start 30 days from NOW
                         kiosk.expires_at = now + timedelta(days=30)
                         
                     db.session.commit()
@@ -339,7 +321,7 @@ def verify_kiosk_activation(kiosk_slug):
 
 
 # -------------------------------------------------------------
-# LEVEL 2: SPECIFIC KIOSK CONTROL ROOM (/<kiosk_slug>/manage)
+# LEVEL 2: SPECIFIC KIOSK CONTROL ROOM
 # -------------------------------------------------------------
 @dashboard_bp.route('/<kiosk_slug>/manage')
 @login_required
@@ -348,11 +330,9 @@ def manage_kiosk(kiosk_slug):
     if kiosk.user_id != current_user.id and not current_user.is_admin:
         abort(403)
 
-    # 👇 ADD THIS EXPIRY CHECK 👇
     if not check_kiosk_expiry(kiosk):
         flash(f'⚠️ Your subscription for "{kiosk.name}" has expired. Please renew to manage your store.', 'warning')
         return redirect(url_for('dashboard.overview'))
-    # 👆 END CHECK 👆
 
     if kiosk.build_status == 'building':
         flash(f'⏳ Hold on! Kiosk "{kiosk.name}" is still being assembled by the AI engine.', 'warning')
@@ -374,7 +354,6 @@ def manage_kiosk(kiosk_slug):
     if source_filter == 'central_hub':
         leads_query = leads_query.filter(Order.checkout_method == 'central_hub')
     elif source_filter == 'regular':
-        # Regular orders are either 'whatsapp' or NULL (legacy)
         leads_query = leads_query.filter(db.or_(Order.checkout_method.is_(None), Order.checkout_method == 'whatsapp'))
         
     if search_query:
@@ -384,20 +363,23 @@ def manage_kiosk(kiosk_slug):
                 Order.order_ref.ilike(term),
                 Order.customer_name.ilike(term),
                 Order.customer_phone.ilike(term),
-                Order.items_summary.ilike(term) # Searches inside the product list!
+                Order.items_summary.ilike(term)
             )
         )
     
     leads = leads_query.all()
     # ---------------------------------------
 
+    # 🛠️ FIX: Generate secure share tokens for the inventory table
+    share_tokens = {p.id: encode_id(p.id) for p in products}
+
     return render_template(
         'dashboard/kiosk_manage.html',
         kiosk=kiosk,
         products=products,
+        share_tokens=share_tokens,  # 👈 PASS TOKENS TO TEMPLATE
         leads=leads,
         ads=ads,
-        # Pass current filters to the template so dropdowns stay selected
         current_status=status_filter or 'all',
         current_source=source_filter or 'all',
         current_search=search_query or ''
@@ -419,17 +401,14 @@ def update_order_status(kiosk_slug, order_id):
         # --- 🏆 IDEMPOTENT TWO-TIER REWARD LOGIC START ---
         rewarding_statuses = ['paid', 'completed']
         
-        # Only trigger if transitioning INTO a rewarding status, AND wasn't already in one
         if new_status in rewarding_statuses and order.status not in rewarding_statuses:
             
-            # 1. IDEMPOTENCY CHECK: Has this specific order already generated a reward?
             reward_desc_check = f"%Reward%Order #{order.order_ref}%"
             already_rewarded = Transaction.query.filter(
                 Transaction.user_id == current_user.id,
                 Transaction.description.ilike(reward_desc_check)
             ).first()
             
-            # 2. If NOT already rewarded, proceed safely
             if not already_rewarded:
                 reward_name = "Central Hub Sale Reward" if order.checkout_method == 'central_hub' else "Normal Sale Reward"
                 reward = Reward.query.filter_by(name=reward_name, is_active=True).first()
@@ -459,9 +438,6 @@ def update_order_status(kiosk_slug, order_id):
 
 
 # Product CRUD
-# -------------------------------------------------------------
-# ADD NEW PRODUCT
-# -------------------------------------------------------------
 @dashboard_bp.route('/<kiosk_slug>/product/new', methods=['GET', 'POST'])
 @login_required
 def new_product(kiosk_slug):
@@ -479,7 +455,6 @@ def new_product(kiosk_slug):
         is_unlimited = True if request.form.get('is_unlimited_stock') else False
         stock = 999999 if is_unlimited else int(request.form.get('stock', 1) or 1)
         
-        # 👇 CAPTURE THE TOGGLE VALUE 👇
         show_in_hub = True if request.form.get('show_in_hub') else False
 
         attr_names = request.form.getlist('attr_name[]')
@@ -508,13 +483,10 @@ def new_product(kiosk_slug):
             is_unlimited_stock=is_unlimited,
             stock=stock,
             image=image_name,
-            show_in_hub=show_in_hub,  # 👈 SAVE THE TOGGLE VALUE
+            show_in_hub=show_in_hub,
             attributes_json=json.dumps(attributes_dict)
         )
 
-        # Generate share token
-        product.share_token = encode_product_id(product.id) if hasattr(product, 'share_token') else None
-        
         db.session.add(product)
         db.session.commit()
 
@@ -524,9 +496,6 @@ def new_product(kiosk_slug):
     return render_template('dashboard/product_form.html', kiosk=kiosk, product=None)
 
 
-# -------------------------------------------------------------
-# EDIT EXISTING PRODUCT
-# -------------------------------------------------------------
 @dashboard_bp.route('/<kiosk_slug>/product/<int:id>/edit', methods=['GET', 'POST'])
 @login_required
 def edit_product(kiosk_slug, id):
@@ -550,7 +519,6 @@ def edit_product(kiosk_slug, id):
         
         product.is_flash_sale = True if request.form.get('is_flash_sale') else False
         
-        # 👇 UPDATE THE TOGGLE VALUE 👇
         product.show_in_hub = True if request.form.get('show_in_hub') else False
 
         attr_names = request.form.getlist('attr_name[]')
@@ -598,7 +566,6 @@ def delete_product(kiosk_slug, id):
     return redirect(url_for('dashboard.manage_kiosk', kiosk_slug=kiosk.slug) + '#inventory')
 
 
-# The Social Flyer Studio
 @dashboard_bp.route('/<kiosk_slug>/product/<int:id>/flyer')
 @login_required
 def product_flyer(kiosk_slug, id):
@@ -610,7 +577,6 @@ def product_flyer(kiosk_slug, id):
     return render_template('dashboard/product_flyer.html', kiosk=kiosk, product=product)
 
 
-# Settings & Sectional Activation
 @dashboard_bp.route('/<kiosk_slug>/settings', methods=['POST'])
 @login_required
 def update_kiosk_settings(kiosk_slug):
@@ -660,7 +626,6 @@ def update_kiosk_settings(kiosk_slug):
     return redirect(url_for('dashboard.manage_kiosk', kiosk_slug=kiosk.slug))
 
 
-# Manage 3 Ad Slots
 @dashboard_bp.route('/<kiosk_slug>/ads', methods=['POST'])
 @login_required
 def update_kiosk_ads(kiosk_slug):
@@ -686,7 +651,6 @@ def update_kiosk_ads(kiosk_slug):
     return redirect(url_for('dashboard.manage_kiosk', kiosk_slug=kiosk.slug))
 
 
-# Delete kiosk safely
 @dashboard_bp.route('/<kiosk_slug>/delete', methods=['GET', 'POST'])
 @login_required
 def delete_kiosk(kiosk_slug):
@@ -713,7 +677,7 @@ def delete_kiosk(kiosk_slug):
     return redirect(url_for('dashboard.overview'))
 
 # -------------------------------------------------------------
-# 💳 WALLET TOP-UP: Initialize Paystack
+# WALLET TOP-UP: Initialize Paystack
 # -------------------------------------------------------------
 @dashboard_bp.route('/finance/topup', methods=['POST'])
 @login_required
@@ -742,11 +706,10 @@ def topup_wallet():
         "callback_url": request.host_url.rstrip('/') + "/finance/topup/verify"
     }).encode('utf-8')
     
-    # ✅ MIRRORED HEADERS FROM WORKING KIOSK ROUTE
     req = urllib.request.Request(url, data=req_data, headers={
         "Authorization": f"Bearer {paystack_secret}",
         "Content-Type": "application/json",
-        "User-Agent": "Marketplace/2.0 (Mozilla/5.0)"  # 👈 THIS IS THE MISSING KEY!
+        "User-Agent": "Marketplace/2.0 (Mozilla/5.0)"
     })
     
     try:
@@ -765,7 +728,7 @@ def topup_wallet():
 
 
 # -------------------------------------------------------------
-# 💳 WALLET TOP-UP: Verify and Credit Wallet
+# WALLET TOP-UP: Verify and Credit Wallet
 # -------------------------------------------------------------
 @dashboard_bp.route('/finance/topup/verify')
 def verify_topup():
@@ -781,7 +744,7 @@ def verify_topup():
     req = urllib.request.Request(url, headers={
         "Authorization": f"Bearer {paystack_secret}",
         "Content-Type": "application/json",
-        "User-Agent": "Marketplace/2.0 (Mozilla/5.0)" # Mirrored from working route
+        "User-Agent": "Marketplace/2.0 (Mozilla/5.0)"
     })
     
     try:
@@ -792,7 +755,6 @@ def verify_topup():
                 paid_amount_kobo = res_data['data']['amount']
                 amount_naira = paid_amount_kobo / 100
                 
-                # 1. Find the user via the email Paystack gives us (Bypasses session cookie issues!)
                 customer_email = res_data['data']['customer']['email']
                 user = User.query.filter_by(email=customer_email).first()
                 
@@ -800,24 +762,20 @@ def verify_topup():
                     flash('Payment successful, but user account not found.', 'danger')
                     return redirect(url_for('auth.login'))
 
-                # 2. Prevent double-crediting
                 desc = f"Wallet Top-up (Ref: {reference})"
                 if Transaction.query.filter_by(user_id=user.id, description=desc).first():
                     flash('This transaction has already been processed.', 'info')
                     return redirect(url_for('dashboard.finance'))
 
-                # 3. Get or create wallet
                 wallet = Wallet.query.filter_by(user_id=user.id).first()
                 if not wallet:
                     wallet = Wallet(user_id=user.id, balance=0)
                     db.session.add(wallet)
                     db.session.flush()
                     
-                # 4. Credit the wallet (1 Naira = 1 Coin)
                 coins_to_add = int(amount_naira)
                 wallet.balance += coins_to_add
                 
-                # 5. Log the transaction
                 tx = Transaction(
                     wallet_id=wallet.id,
                     user_id=user.id,
@@ -838,14 +796,13 @@ def verify_topup():
     except Exception as e:
         flash(f'Verification Error: {str(e)}', 'danger')
         
-    # Redirect to finance if logged in, otherwise login
     if current_user.is_authenticated:
         return redirect(url_for('dashboard.finance'))
     return redirect(url_for('auth.login'))
 
 
 # -------------------------------------------------------------
-# 👤 USER PROFILE & STUDENT MODE SETTINGS
+# USER PROFILE & STUDENT MODE SETTINGS
 # -------------------------------------------------------------
 @dashboard_bp.route('/account/settings', methods=['GET', 'POST'])
 @login_required
@@ -853,11 +810,11 @@ def account_settings():
     if request.method == 'POST':
         is_student = True if request.form.get('is_student') else False
         university_name = request.form.get('university_name', '').strip() if is_student else None
-        phone_number = request.form.get('phone_number', '').strip() # 👈 CAPTURE PHONE
+        phone_number = request.form.get('phone_number', '').strip()
         
         current_user.is_student = is_student
         current_user.university_name = university_name
-        current_user.phone_number = phone_number # 👈 SAVE PHONE
+        current_user.phone_number = phone_number
         
         db.session.commit()
         flash('✅ Profile and Student Mode updated successfully!', 'success')
