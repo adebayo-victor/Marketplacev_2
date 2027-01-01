@@ -49,7 +49,7 @@ def create_app(config_class=Config):
     from app.routes.api import api_bp
     from app.routes.admin import admin_bp
     from app.routes.design import design_bp
-    from app.routes.blog import blog_bp  # 👈 NEW
+    from app.routes.blog import blog_bp
     
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
@@ -58,7 +58,7 @@ def create_app(config_class=Config):
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(admin_bp, url_prefix='/admin')
     app.register_blueprint(design_bp)
-    app.register_blueprint(blog_bp, url_prefix='/blog')  # 👈 NEW
+    app.register_blueprint(blog_bp, url_prefix='/blog')
 
     with app.app_context():
         db.create_all()
@@ -79,13 +79,8 @@ def create_app(config_class=Config):
         """Render the custom 404 page for any missing routes."""
         return render_template('errors/404.html'), 404
 
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
-
-
-
-
     # ==============================================================================
-    # CUSTOM JINJA FILTERS
+    # CUSTOM JINJA FILTERS (Fixes the 'from_json' error)
     # ==============================================================================
     @app.template_filter('from_json')
     def from_json_filter(value):
@@ -95,5 +90,6 @@ def create_app(config_class=Config):
         except (ValueError, TypeError):
             return None
 
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-return app
+    return app  # 👈 THIS MUST BE INSIDE THE FUNCTION
