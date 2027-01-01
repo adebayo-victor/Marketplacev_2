@@ -5,6 +5,8 @@ from app.models import Store, AbandonedCart
 from app.utils.whatsapp import clean_phone_number
 from app.utils.backup import perform_db_backup
 import os
+from app.models import BlogFront
+
 
 api_bp = Blueprint('api', __name__)
 
@@ -89,3 +91,29 @@ def internal_kiosk_ready():
 
     print(f"🎉 Store #{store.id} ({store.name}) successfully saved and set to READY!")
     return jsonify({"status": "success", "message": "Store updated"}), 200
+
+
+
+
+# -------------------------------------------------------------
+# 🤖 INTERNAL AI WORKER CALLBACK
+# -------------------------------------------------------------
+@api_bp.route('/internal/blog-design-ready', methods=['POST'])
+def blog_design_ready():
+    data = request.json
+    secret = data.get('secret')
+    
+    # Security check
+    if secret != os.environ.get('BUILDER_SECRET_KEY'):
+        return jsonify({"error": "Invalid secret"}), 403
+
+    blog_id = data.get('blog_id')
+    blog = BlogFront.query.get(blog_id)
+    
+    if blog:
+        blog.generated_html = data.get('generated_html', '')
+        blog.design_status = 'ready'
+        db.session.commit()
+        return jsonify({"status": "success"}), 200
+        
+    return jsonify({"error": "Blog not found"}), 404
