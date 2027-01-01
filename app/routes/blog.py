@@ -166,3 +166,38 @@ def report_post(post_id):
     db.session.commit()
     flash('Post reported. Admins will review it.', 'success')
     return redirect(request.referrer or url_for('blog.discover'))
+
+
+# -------------------------------------------------------------
+# 🎨 EDIT BLOG DESIGN
+# -------------------------------------------------------------
+@blog_bp.route('/<slug>/design', methods=['GET', 'POST'])
+@login_required
+def edit_blog_design(slug):
+    blog = BlogFront.query.filter_by(slug=slug).first_or_404()
+    if current_user.id != blog.user_id:
+        abort(403)
+
+    if request.method == 'POST':
+        blog.custom_html = request.form.get('custom_html', '')
+        db.session.commit()
+        flash('✨ Blog design updated successfully!', 'success')
+        return redirect(url_for('blog.view_blog', slug=slug))
+
+    return render_template('blog/design.html', blog=blog)
+
+# -------------------------------------------------------------
+# 🗑️ DELETE POST
+# -------------------------------------------------------------
+@blog_bp.route('/post/<int:post_id>/delete', methods=['POST'])
+@login_required
+def delete_post(post_id):
+    post = Post.query.get_or_404(post_id)
+    # Security: Only the owner of the blog can delete the post
+    if current_user.id != post.author_blog.user_id:
+        abort(403)
+        
+    db.session.delete(post)
+    db.session.commit()
+    flash('Post deleted permanently.', 'success')
+    return redirect(url_for('blog.view_blog', slug=post.author_blog.slug))
