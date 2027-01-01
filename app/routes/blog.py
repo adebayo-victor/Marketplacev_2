@@ -1,18 +1,45 @@
+
 from flask import Blueprint, render_template, redirect, url_for, flash, request, abort
 from flask_login import login_required, current_user
 from app import db
-from app.models import BlogFront, Post
+from app.models import BlogFront, Post, Follow # 👈 Added Follow
+from datetime import datetime, timedelta
 
 blog_bp = Blueprint('blog', __name__)
 
 # -------------------------------------------------------------
-# 🌐 DISCOVER (becomes /blog/discover via url_prefix)
+# 🌐 CENTRAL DISCOVERY FEED
 # -------------------------------------------------------------
 @blog_bp.route('/discover')
 def discover():
-    blogs = BlogFront.query.order_by(BlogFront.created_at.desc()).all()
-    return render_template('blog/discover.html', blogs=blogs)
+    tab = request.args.get('tab', 'latest')
+    page = request.args.get('page', 1, type=int)
 
+    # Base query: Only public posts
+    query = Post.query.join(BlogFront).filter(Post.visibility == 'public')
+
+    if tab == 'articles':
+        query = query.filter(Post.post_type == 'article')
+    elif tab == 'trending':
+        # Simple trending: Posts from the last 7 days
+        seven_days_ago = datetime.utcnow() - timedelta(days=7)
+        query = query.filter(Post.created_at >= seven_days_ago)
+    elif tab == 'following':
+        if not current_user.is_authenticated:
+            return redirect(url_for('auth.login'))
+        # Get IDs of blogs the user follows
+        followed_ids = [f.followed_id for f in Follow.query.filter_by(follower_id=current_user.id).all()]
+        if not followed_ids:
+            query = query.filter(Post.id == -1) # Force empty result
+        else:
+            query = query.filter(Post.blog_front_id.in_(followed_ids))
+
+    # Order by pinned first, then newest
+    posts = query.order_by(Post.is_pinned.desc(), Post.created_at.desc()).paginate(
+        page=page, per_page=10, error_out=False
+    )
+
+    return render_template('blog/discover.html', posts=posts, current_tab=tab)
 # -------------------------------------------------------------
 # ✨ CREATE BLOG FRONT (becomes /blog/create)
 # -------------------------------------------------------------
