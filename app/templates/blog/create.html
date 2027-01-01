@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Create Blog Front // Marketplace{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-[#f9f5f0] py-10 px-4 flex items-center justify-center">
+    <div class="max-w-lg w-full bg-white rounded-2xl shadow-lg p-8 border-t-4 border-[#8d5b3e]">
+        <h1 class="font-ui text-2xl font-bold text-[#2d1e14] m-0 mb-2">Create Your Blog Front</h1>
+        <p class="font-serif italic text-sm text-[#78716c] mb-6">Start building your audience and publishing content.</p>
+
+        <form method="POST" action="/blog/create" class="flex flex-col gap-4">
+            <div>
+                <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Blog Name</label>
+                <input type="text" name="name" required placeholder="e.g. Tech with Victor" 
+                       class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#8d5b3e]">
+            </div>
+
+            <div>
+                <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Username (URL Slug)</label>
+                <div class="flex items-center bg-[#f5f5f4] border border-[#e7e5e4] rounded-lg overflow-hidden">
+                    <span class="px-3 text-[#78716c] font-ui text-sm">marketplace.com/blog/</span>
+                    <input type="text" name="slug" required placeholder="tech-victor" 
+                           class="flex-1 p-3 bg-transparent font-ui text-sm outline-none">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Category / Niche</label>
+                <select name="category" class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#8d5b3e] bg-white">
+                    <option value="General">General</option>
+                    <option value="Tech & Gadgets">Tech & Gadgets</option>
+                    <option value="Fashion & Lifestyle">Fashion & Lifestyle</option>
+                    <option value="Food & Recipes">Food & Recipes</option>
+                    <option value="Business & Finance">Business & Finance</option>
+                    <option value="Education">Education</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Bio / Description</label>
+                <textarea name="bio" rows="3" placeholder="Tell readers what your blog is about..." 
+                          class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#8d5b3e]"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-3 bg-[#8d5b3e] hover:bg-[#7a4e34] text-white font-ui font-bold text-sm rounded-lg transition mt-2">
+                Launch Blog Front 🚀
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}
