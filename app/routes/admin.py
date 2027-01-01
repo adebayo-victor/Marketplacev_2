@@ -387,3 +387,37 @@ def add_reward():
     
     flash(f'✅ New reward "{name}" ({value} coins) added successfully!', 'success')
     return redirect(url_for('admin.economy'))
+
+# ==============================================================================
+# PHASE 6: BLOG MODERATION ROUTES (Append to bottom of admin.py)
+# ==============================================================================
+from app.models import PostReport, Post, BlogFront
+from flask import request
+
+@admin_bp.route('/blog-reports')
+@login_required
+def blog_reports():
+    if not current_user.is_admin: abort(403)
+    reports = PostReport.query.filter_by(is_resolved=False).order_by(PostReport.created_at.desc()).all()
+    return render_template('admin/blog_reports.html', reports=reports)
+
+@admin_bp.route('/blog-report/<int:report_id>/action', methods=['POST'])
+@login_required
+def handle_blog_report(report_id):
+    if not current_user.is_admin: abort(403)
+    report = PostReport.query.get_or_404(report_id)
+    action = request.form.get('action')
+    post = report.post
+
+    if action == 'delete_post':
+        db.session.delete(post)
+        flash('Post deleted.', 'success')
+    elif action == 'suspend_blog':
+        db.session.delete(post.author_blog) # Deletes blog and all its posts via cascade
+        flash('Blog Front suspended and deleted.', 'success')
+    elif action == 'dismiss':
+        flash('Report dismissed.', 'info')
+
+    report.is_resolved = True
+    db.session.commit()
+    return redirect(url_for('admin.blog_reports'))
