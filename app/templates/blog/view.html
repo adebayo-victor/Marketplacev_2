@@ -36,7 +36,10 @@
                         </button>
                     </form>
                 {% else %}
-                    <a href="{{ url_for('auth.login', next=request.url) }}" class="px-6 py-2 bg-[#2d1e14] text-white font-ui text-sm font-bold rounded-full hover:bg-[#1a110b] transition no-underline">Log in to Follow</a>
+                    <div class="flex flex-col items-end gap-2">
+                        <a href="{{ url_for('auth.login', next=request.url) }}" class="px-6 py-2 bg-[#2d1e14] text-white font-ui text-sm font-bold rounded-full hover:bg-[#1a110b] transition no-underline">Log in to Follow</a>
+                        <p class="font-serif text-[0.65rem] text-stone-500 italic m-0">Log in, then paste this link again to follow.</p>
+                    </div>
                 {% endif %}
             </div>
         </div>
