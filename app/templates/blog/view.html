@@ -14,6 +14,7 @@
 
     <div class="max-w-4xl mx-auto px-4 md:px-8 mt-16">
         <!-- Profile Header -->
+                <!-- Profile Header -->
         <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 mb-8">
             <div>
                 <h1 class="font-ui text-3xl font-bold text-[#2d1e14] m-0">{{ blog.name }}</h1>
@@ -21,12 +22,19 @@
                 <p class="font-serif text-[#78716c] mt-3 max-w-2xl">{{ blog.bio or 'No bio yet.' }}</p>
             </div>
             
-            <!-- Follow Button (Placeholder for Phase 4) -->
-            {% if current_user.is_authenticated and current_user.id != blog.user_id %}
-                <button class="px-6 py-2 bg-[#2d1e14] text-white font-ui text-sm font-bold rounded-full hover:bg-[#1a110b] transition">
-                    Follow
-                </button>
-            {% endif %}
+            <div class="flex gap-3">
+                <!-- 👇 NEW: CREATE POST BUTTON (Owner Only) 👇 -->
+                {% if current_user.is_authenticated and current_user.id == blog.user_id %}
+                    <a href="/blog/{{ blog.slug }}/post/new" class="px-6 py-2 bg-[#16a34a] hover:bg-[#15803d] text-white font-ui text-sm font-bold rounded-full transition flex items-center gap-2 no-underline">
+                        <span>✍️</span> New Post
+                    </a>
+                {% elif current_user.is_authenticated and current_user.id != blog.user_id %}
+                    <button class="px-6 py-2 bg-[#2d1e14] text-white font-ui text-sm font-bold rounded-full hover:bg-[#1a110b] transition">
+                        Follow
+                    </button>
+                {% endif %}
+                <!-- 👆 END NEW BUTTON 👆 -->
+            </div>
         </div>
 
         <!-- Tabs -->
