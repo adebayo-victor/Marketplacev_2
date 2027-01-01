@@ -21,10 +21,8 @@ class User(UserMixin, db.Model):
     stores = db.relationship('Store', backref='owner', lazy='dynamic', cascade="all, delete-orphan")
     referred_users = db.relationship('User', backref=db.backref('referrer', remote_side=[id]), lazy='dynamic')
     
-    def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
-    def check_password(self, password):
-        return check_password_hash(self.password_hash, password)
+    def set_password(self, password): self.password_hash = generate_password_hash(password)
+    def check_password(self, password): return check_password_hash(self.password_hash, password)
 
 class Store(db.Model):
     __tablename__ = 'stores'
@@ -89,19 +87,15 @@ class Product(db.Model):
     show_in_hub = db.Column(db.Boolean, default=True)
 
     @property
-    def current_price(self):
-        return self.discount_price if self.discount_price and self.discount_price > 0 else self.original_price
+    def current_price(self): return self.discount_price if self.discount_price and self.discount_price > 0 else self.original_price
     @property
-    def has_discount(self):
-        return bool(self.discount_price and self.discount_price < self.original_price)
+    def has_discount(self): return bool(self.discount_price and self.discount_price < self.original_price)
     @property
-    def is_available(self):
-        return self.is_unlimited_stock or self.stock > 0
+    def is_available(self): return self.is_unlimited_stock or self.stock > 0
     def get_attributes(self):
         try: return json.loads(self.attributes_json)
         except Exception: return {}
-    def set_attributes(self, attr_dict):
-        self.attributes_json = json.dumps(attr_dict)
+    def set_attributes(self, attr_dict): self.attributes_json = json.dumps(attr_dict)
 
 class Order(db.Model):
     __tablename__ = 'orders'
@@ -234,7 +228,7 @@ class Task(db.Model):
     is_active = db.Column(db.Boolean, default=True)
 
 # ==============================================================================
-# BLOG FRONT & SOCIAL MODELS (Phase 1-4)
+# BLOG FRONT & SOCIAL MODELS
 # ==============================================================================
 class BlogFront(db.Model):
     __tablename__ = 'blog_fronts'
@@ -247,7 +241,9 @@ class BlogFront(db.Model):
     profile_image = db.Column(db.String(500), default='default_profile.png')
     cover_image = db.Column(db.String(500), default='default_cover.png')
     social_links = db.Column(db.Text, default='{}')
-    custom_html = db.Column(db.Text, default='') # 👈 ADD THIS
+    custom_html = db.Column(db.Text, default='')
+    generated_html = db.Column(db.Text, default='') # 👈 NEW
+    design_status = db.Column(db.String(20), default='idle') # 👈 NEW
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     posts = db.relationship('Post', backref='author_blog', lazy='dynamic', cascade="all, delete-orphan")
     owner = db.relationship('User', backref=db.backref('blog_front', uselist=False))
@@ -261,7 +257,7 @@ class Post(db.Model):
     content = db.Column(db.Text, default='')
     visibility = db.Column(db.String(20), default='public')
     is_pinned = db.Column(db.Boolean, default=False)
-    promoted_products = db.Column(db.Text, default='[]') # Stores JSON string
+    promoted_products = db.Column(db.Text, default='[]')
     poll_data = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -271,9 +267,6 @@ class Follow(db.Model):
     followed_id = db.Column(db.Integer, db.ForeignKey('blog_fronts.id'), primary_key=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-# ==============================================================================
-# PHASE 6: POST REPORTS MODEL
-# ==============================================================================
 class PostReport(db.Model):
     __tablename__ = 'post_reports'
     id = db.Column(db.Integer, primary_key=True)
@@ -282,7 +275,5 @@ class PostReport(db.Model):
     reason = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     is_resolved = db.Column(db.Boolean, default=False)
-    
-    # Relationships for easy access in templates
     post = db.relationship('Post', backref=db.backref('reports', lazy='dynamic'))
     reporter = db.relationship('User', backref=db.backref('made_reports', lazy='dynamic'))
