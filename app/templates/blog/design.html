@@ -1,34 +1,144 @@
 {% extends 'base.html' %}
-{% block title %}Design Blog // {{ blog.name }}{% endblock %}
+{% block title %}Design Studio // {{ blog.name }}{% endblock %}
 
 {% block content %}
-<div class="min-h-screen bg-[#f9f5f0] py-10 px-4">
-    <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-lg border-t-4 border-[#8d5b3e] overflow-hidden">
-        <div class="p-6 border-b border-[#e7e5e4] flex justify-between items-center bg-[#fafafa]">
+<div class="min-h-screen bg-[#f9f5f0] py-6 px-4 relative">
+    
+    <!-- ⏳ AI LOADING OVERLAY -->
+    <div id="aiLoadingOverlay" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] hidden flex flex-col items-center justify-center">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl text-center border-t-4 border-[#16a34a] max-w-sm mx-4">
+            <div class="inline-block animate-spin w-12 h-12 border-4 border-[#16a34a] border-t-transparent rounded-full mb-4"></div>
+            <h3 class="font-ui text-lg font-bold text-[#2d1e14] m-0 mb-2">AI is designing...</h3>
+            <p class="font-serif italic text-sm text-[#78716c] m-0">Crafting your custom layout. This page will update automatically.</p>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto">
+        <!-- Header & Controls -->
+        <div class="bg-white rounded-xl shadow-sm border border-[#e7e5e4] p-4 mb-6 flex flex-col md:flex-row justify-between items-center gap-4">
             <div>
-                <h1 class="font-ui text-xl font-bold text-[#2d1e14] m-0">Customize Blog Design</h1>
-                <p class="font-serif italic text-xs text-[#78716c] mt-1">Paste your custom HTML below. Use Jinja tags like <code>{% raw %}{{ blog.name }}{% endraw %}</code> and <code>{% raw %}{% for post in posts %}{% endraw %}</code>.</p>
+                <h1 class="font-ui text-xl font-bold text-[#2d1e14] m-0">🎨 Blog Design Studio</h1>
+                <p class="font-serif italic text-xs text-[#78716c] mt-1">Customize your public profile layout.</p>
             </div>
-            <a href="/blog/{{ blog.slug }}" class="font-ui text-xs font-bold text-[#78716c] hover:text-[#2d1e14] no-underline">&larr; Back to Blog</a>
+            <div class="flex gap-2 w-full md:w-auto">
+                <button onclick="switchMode('editor')" id="btnEditor" class="flex-1 md:flex-none px-4 py-2 bg-[#8d5b3e] text-white font-ui text-xs font-bold rounded-lg transition">✏️ Code Editor</button>
+                <button onclick="switchMode('preview')" id="btnPreview" class="flex-1 md:flex-none px-4 py-2 bg-[#f5f5f4] text-[#2d1e14] font-ui text-xs font-bold rounded-lg transition hover:bg-[#e7e5e4]">👁️ Live Preview</button>
+                <button onclick="openAiModal()" class="flex-1 md:flex-none px-4 py-2 bg-[#16a34a] text-white font-ui text-xs font-bold rounded-lg transition hover:bg-[#15803d] flex items-center justify-center gap-1">
+                    <span>✨</span> AI Generate
+                </button>
+            </div>
         </div>
 
-        <form method="POST" action="/blog/{{ blog.slug }}/design" class="p-6 flex flex-col gap-5">
-            <div>
-                <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-2">Custom HTML Code</label>
-                <textarea name="custom_html" rows="20" class="w-full p-4 border border-[#e7e5e4] rounded-lg font-mono text-sm outline-none focus:border-[#8d5b3e] bg-[#1e1e1e] text-[#d4d4d4] resize-y">
-{{ blog.custom_html or '' }}
-                </textarea>
-                <p class="font-serif text-[10px] text-[#a8a29e] mt-2">
-                    <strong>Available Variables:</strong> <code>blog</code> (name, bio, slug), <code>posts</code> (list of post objects), <code>current_user</code>.
-                </p>
-            </div>
+        <!-- 📋 INSTRUCTIONS BOX -->
+        <div class="bg-[#fffbeb] border-l-4 border-[#f59e0b] p-4 rounded-r-lg mb-6">
+            <h3 class="font-ui text-sm font-bold text-[#92400e] m-0 mb-2">⚠️ Marketplace Template Rules</h3>
+            <ul class="font-serif text-xs text-[#783c00] m-0 pl-5 space-y-1">
+                <li>Code <strong>MUST</strong> start with <code class="bg-white px-1 rounded">{% raw %}{% extends 'base.html' %}{% endraw %}</code>.</li>
+                <li>Wrap design inside <code class="bg-white px-1 rounded">{% raw %}{% block content %} ... {% endblock %}{% endraw %}</code>.</li>
+                <li>Use variables: <code class="bg-white px-1 rounded">{{ blog.name }}</code>, <code class="bg-white px-1 rounded">{{ blog.bio }}</code>, and loop posts with <code class="bg-white px-1 rounded">{% raw %}{% for post in posts %}{% endraw %}</code>.</li>
+            </ul>
+        </div>
 
-            <div class="flex justify-end pt-4 border-t border-[#e7e5e4]">
-                <button type="submit" class="px-8 py-3 bg-[#8d5b3e] hover:bg-[#7a4e34] text-white font-ui font-bold text-sm rounded-lg transition flex items-center gap-2">
-                    <span>💾</span> Save Design
-                </button>
+        <!-- MODE 1: CODE EDITOR -->
+        <div id="editorMode" class="bg-white rounded-xl shadow-lg border-t-4 border-[#8d5b3e] overflow-hidden">
+            <form method="POST" action="/blog/{{ blog.slug }}/design" class="flex flex-col h-[70vh]">
+                <div class="flex-1 relative">
+                    <textarea name="custom_html" id="codeEditor" class="w-full h-full p-4 font-mono text-sm outline-none resize-none bg-[#1e1e1e] text-[#d4d4d4] border-0 focus:ring-0" placeholder="Paste your HTML here...">{{ blog.custom_html or '' }}</textarea>
+                </div>
+                <div class="p-4 border-t border-[#e7e5e4] bg-[#fafafa] flex justify-between items-center">
+                    <p class="font-serif text-xs text-[#78716c] m-0">Tip: Use the AI generator to create a base, then tweak it here.</p>
+                    <button type="submit" class="px-8 py-3 bg-[#8d5b3e] hover:bg-[#7a4e34] text-white font-ui font-bold text-sm rounded-lg transition flex items-center gap-2">
+                        <span>💾</span> Save & Publish Design
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- MODE 2: LIVE PREVIEW -->
+        <div id="previewMode" class="hidden bg-white rounded-xl shadow-lg border-t-4 border-[#16a34a] overflow-hidden h-[80vh]">
+            <div class="bg-[#f5f5f4] p-2 border-b border-[#e7e5e4] flex items-center gap-2">
+                <div class="flex gap-1.5"><div class="w-3 h-3 rounded-full bg-[#ef4444]"></div><div class="w-3 h-3 rounded-full bg-[#eab308]"></div><div class="w-3 h-3 rounded-full bg-[#22c55e]"></div></div>
+                <div class="flex-1 bg-white rounded px-3 py-1 text-xs font-mono text-[#78716c] truncate">https://marketplace-beryl-delta.vercel.app/blog/{{ blog.slug }}</div>
+            </div>
+            <iframe src="/blog/{{ blog.slug }}" class="w-full h-[calc(100%-40px)] border-0"></iframe>
+        </div>
+    </div>
+</div>
+
+<!-- ✨ AI GENERATOR MODAL -->
+<div id="aiModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4 z-[10000]">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border-t-4 border-[#16a34a]">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="font-ui text-lg font-bold text-[#2d1e14] m-0">✨ Generate Design with AI</h2>
+            <button onclick="closeAiModal()" class="text-[#78716c] hover:text-[#2d1e14] text-2xl font-bold">&times;</button>
+        </div>
+        <p class="font-serif text-sm text-[#78716c] mb-4">Describe the vibe (e.g., "Minimalist dark mode with neon accents").</p>
+        
+        <form method="POST" action="/blog/{{ blog.slug }}/generate-design">
+            <textarea name="prompt" rows="4" required placeholder="A modern, clean layout..." class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#16a34a] mb-4"></textarea>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeAiModal()" class="px-4 py-2 text-[#78716c] font-ui text-sm font-bold hover:bg-[#f5f5f4] rounded-lg">Cancel</button>
+                <button type="submit" class="px-6 py-2 bg-[#16a34a] hover:bg-[#15803d] text-white font-ui text-sm font-bold rounded-lg transition">Generate ✨</button>
             </div>
         </form>
     </div>
 </div>
+
+<script>
+    // Toggle Editor/Preview
+    function switchMode(mode) {
+        const editor = document.getElementById('editorMode');
+        const preview = document.getElementById('previewMode');
+        const btnEditor = document.getElementById('btnEditor');
+        const btnPreview = document.getElementById('btnPreview');
+
+        if (mode === 'editor') {
+            editor.classList.remove('hidden'); preview.classList.add('hidden');
+            btnEditor.className = "flex-1 md:flex-none px-4 py-2 bg-[#8d5b3e] text-white font-ui text-xs font-bold rounded-lg transition";
+            btnPreview.className = "flex-1 md:flex-none px-4 py-2 bg-[#f5f5f4] text-[#2d1e14] font-ui text-xs font-bold rounded-lg transition hover:bg-[#e7e5e4]";
+        } else {
+            editor.classList.add('hidden'); preview.classList.remove('hidden');
+            btnPreview.className = "flex-1 md:flex-none px-4 py-2 bg-[#16a34a] text-white font-ui text-xs font-bold rounded-lg transition";
+            btnEditor.className = "flex-1 md:flex-none px-4 py-2 bg-[#f5f5f4] text-[#2d1e14] font-ui text-xs font-bold rounded-lg transition hover:bg-[#e7e5e4]";
+            preview.querySelector('iframe').src = preview.querySelector('iframe').src;
+        }
+    }
+
+    function openAiModal() { document.getElementById('aiModal').classList.remove('hidden'); }
+    function closeAiModal() { document.getElementById('aiModal').classList.add('hidden'); }
+
+    // 🤖 POLLING LOGIC
+    let pollInterval;
+    function startPolling() {
+        document.getElementById('aiLoadingOverlay').classList.remove('hidden');
+        
+        pollInterval = setInterval(async () => {
+            try {
+                const res = await fetch('/blog/{{ blog.slug }}/design-status');
+                const data = await res.json();
+                
+                if (data.status === 'ready') {
+                    clearInterval(pollInterval);
+                    document.getElementById('aiLoadingOverlay').classList.add('hidden');
+                    
+                    // Inject the AI's HTML into the textarea
+                    const editor = document.getElementById('codeEditor');
+                    editor.value = data.html;
+                    
+                    // Switch to editor mode so they can see it
+                    switchMode('editor');
+                    alert('✨ AI Design generated successfully! Review it in the editor and click Save.');
+                }
+            } catch (e) {
+                console.error("Polling error:", e);
+            }
+        }, 3000); // Check every 3 seconds
+    }
+
+    // Auto-start polling if the page loads and the backend says it's still generating
+    const initialStatus = "{{ blog.design_status }}";
+    if (initialStatus === 'generating') {
+        startPolling();
+    }
+</script>
 {% endblock %}
