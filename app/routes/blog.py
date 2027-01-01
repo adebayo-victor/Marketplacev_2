@@ -2,16 +2,21 @@ from flask import Blueprint, render_template, redirect, url_for, flash, request,
 from flask_login import login_required, current_user
 from app import db
 from app.models import BlogFront, Post
-from datetime import datetime
 
 blog_bp = Blueprint('blog', __name__)
 
+# -------------------------------------------------------------
+# 🌐 DISCOVER (becomes /blog/discover via url_prefix)
+# -------------------------------------------------------------
 @blog_bp.route('/discover')
 def discover():
     blogs = BlogFront.query.order_by(BlogFront.created_at.desc()).all()
     return render_template('blog/discover.html', blogs=blogs)
 
-@blog_bp.route('/blog/create', methods=['GET', 'POST'])
+# -------------------------------------------------------------
+# ✨ CREATE BLOG FRONT (becomes /blog/create)
+# -------------------------------------------------------------
+@blog_bp.route('/create', methods=['GET', 'POST'])
 @login_required
 def create_blog_front():
     if current_user.blog_front:
@@ -45,26 +50,25 @@ def create_blog_front():
 
     return render_template('blog/create.html')
 
-@blog_bp.route('/blog/<slug>')
+# -------------------------------------------------------------
+# 👁️ VIEW BLOG PROFILE (becomes /blog/<slug>)
+# -------------------------------------------------------------
+@blog_bp.route('/<slug>')
 def view_blog(slug):
     blog = BlogFront.query.filter_by(slug=slug).first_or_404()
-    # Only show public posts, or drafts if the owner is viewing their own blog
     if current_user.is_authenticated and current_user.id == blog.user_id:
         posts = blog.posts.order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
     else:
         posts = blog.posts.filter_by(visibility='public').order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
-    
     return render_template('blog/view.html', blog=blog, posts=posts)
 
 # -------------------------------------------------------------
-# 📝 NEW: CREATE POST ROUTE
+# 📝 CREATE POST (becomes /blog/<slug>/post/new)
 # -------------------------------------------------------------
-@blog_bp.route('/blog/<slug>/post/new', methods=['GET', 'POST'])
+@blog_bp.route('/<slug>/post/new', methods=['GET', 'POST'])
 @login_required
 def create_post(slug):
     blog = BlogFront.query.filter_by(slug=slug).first_or_404()
-    
-    # Security: Only the owner can create posts
     if current_user.id != blog.user_id:
         abort(403)
 
@@ -77,7 +81,6 @@ def create_post(slug):
         if post_type == 'article' and not title:
             flash('Articles must have a title.', 'danger')
             return render_template('blog/post_create.html', blog=blog)
-            
         if not content:
             flash('Post content cannot be empty.', 'danger')
             return render_template('blog/post_create.html', blog=blog)
@@ -89,10 +92,8 @@ def create_post(slug):
             content=content,
             visibility=visibility
         )
-        
         db.session.add(new_post)
         db.session.commit()
-        
         flash('✨ Post published successfully!', 'success')
         return redirect(url_for('blog.view_blog', slug=blog.slug))
 
