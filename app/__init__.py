@@ -81,7 +81,7 @@ def create_app(config_class=Config):
 
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-    return app
+
 
 
     # ==============================================================================
@@ -94,3 +94,6 @@ def create_app(config_class=Config):
             return json.loads(value) if value else None
         except (ValueError, TypeError):
             return None
+
+
+return app
