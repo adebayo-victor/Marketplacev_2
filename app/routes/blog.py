@@ -61,12 +61,32 @@ def view_blog(slug):
     is_following = False
     if current_user.is_authenticated:
         is_following = Follow.query.filter_by(follower_id=current_user.id, followed_id=blog.id).first() is not None
+
     if current_user.is_authenticated and current_user.id == blog.user_id:
         posts = blog.posts.order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
     else:
         posts = blog.posts.filter_by(visibility='public').order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
-    return render_template('blog/view.html', blog=blog, posts=posts, is_following=is_following)
 
+    # 🎨 CUSTOM DESIGN RENDERER
+    if blog.custom_html and blog.custom_html.strip():
+        try:
+            from flask import render_template_string
+            # Render their custom HTML, passing necessary variables
+            rendered = render_template_string(
+                blog.custom_html, 
+                blog=blog, 
+                posts=posts, 
+                current_user=current_user,
+                is_following=is_following
+            )
+            return rendered
+        except Exception as e:
+            flash("Your custom design has an error. Showing default layout.", "warning")
+            # Fallback to default if there's an error
+            blog.custom_html = '' 
+            db.session.commit()
+
+    return render_template('blog/view.html', blog=blog, posts=posts, is_following=is_following)
 # -------------------------------------------------------------
 # 📝 CREATE POST (Phase 5: Product Promotion)
 # -------------------------------------------------------------
