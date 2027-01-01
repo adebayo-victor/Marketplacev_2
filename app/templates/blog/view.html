@@ -28,6 +28,11 @@
                     <a href="/blog/{{ blog.slug }}/post/new" class="px-6 py-2 bg-[#16a34a] hover:bg-[#15803d] text-white font-ui text-sm font-bold rounded-full transition flex items-center gap-2 no-underline">
                         <span>✍️</span> New Post
                     </a>
+                    <!-- 👇 NEW: DESIGN BUTTON 👇 -->
+                    <a href="/blog/{{ blog.slug }}/design" class="px-6 py-2 bg-[#2d1e14] hover:bg-[#1a110b] text-white font-ui text-sm font-bold rounded-full transition flex items-center gap-2 no-underline">
+                        <span>🎨</span> Design
+                    </a>
+                    <!-- 👆 END DESIGN BUTTON 👆 -->
                 {% elif current_user.is_authenticated %}
                     <!-- 🤝 REAL FOLLOW/UNFOLLOW FORM -->
                     <form action="/blog/{{ blog.slug }}/follow" method="POST" class="inline m-0">
