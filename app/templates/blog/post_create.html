@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Create Post // {{ blog.name }}{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-[#f9f5f0] py-10 px-4">
+    <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg border-t-4 border-[#8d5b3e] overflow-hidden">
+        
+        <!-- Header -->
+        <div class="p-6 border-b border-[#e7e5e4] flex justify-between items-center bg-[#fafafa]">
+            <div>
+                <h1 class="font-ui text-xl font-bold text-[#2d1e14] m-0">Create New Post</h1>
+                <p class="font-serif italic text-xs text-[#78716c] mt-1">Publishing to: <strong>{{ blog.name }}</strong></p>
+            </div>
+            <a href="/blog/{{ blog.slug }}" class="font-ui text-xs font-bold text-[#78716c] hover:text-[#2d1e14] no-underline">&larr; Cancel</a>
+        </div>
+
+        <!-- Form -->
+        <form method="POST" action="/blog/{{ blog.slug }}/post/new" class="p-6 flex flex-col gap-5">
+            
+            <!-- Post Type & Visibility -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Post Type</label>
+                    <select name="post_type" id="postType" onchange="toggleTitleField()" class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#8d5b3e] bg-white">
+                        <option value="short">Short Update (Like a tweet)</option>
+                        <option value="article">Long-form Article</option>
+                        <option value="announcement">Announcement</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Visibility</label>
+                    <select name="visibility" class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#8d5b3e] bg-white">
+                        <option value="public">🌍 Public (Everyone)</option>
+                        <option value="followers">🔒 Followers Only</option>
+                        <option value="draft">📝 Draft (Only you)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Title (Hidden by default for 'short' posts) -->
+            <div id="titleField" class="hidden">
+                <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Title</label>
+                <input type="text" name="title" placeholder="Give your post a catchy title..." 
+                       class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#8d5b3e]">
+            </div>
+
+            <!-- Content -->
+            <div>
+                <label class="block font-ui text-xs font-bold uppercase tracking-wider text-[#8d5b3e] mb-1">Content</label>
+                <textarea name="content" rows="12" required placeholder="What's on your mind? Write your post here..." 
+                          class="w-full p-3 border border-[#e7e5e4] rounded-lg font-ui text-sm outline-none focus:border-[#8d5b3e] resize-y"></textarea>
+                <p class="font-serif text-[10px] text-[#a8a29e] mt-1">Tip: Use line breaks to format your text.</p>
+            </div>
+
+            <!-- Submit -->
+            <div class="flex justify-end pt-4 border-t border-[#e7e5e4]">
+                <button type="submit" class="px-8 py-3 bg-[#8d5b3e] hover:bg-[#7a4e34] text-white font-ui font-bold text-sm rounded-lg transition flex items-center gap-2">
+                    <span>✨</span> Publish Post
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function toggleTitleField() {
+        const type = document.getElementById('postType').value;
+        const titleField = document.getElementById('titleField');
+        const titleInput = titleField.querySelector('input');
+        
+        if (type === 'article' || type === 'announcement') {
+            titleField.classList.remove('hidden');
+            titleInput.setAttribute('required', 'required');
+        } else {
+            titleField.classList.add('hidden');
+            titleInput.removeAttribute('required');
+            titleInput.value = '';
+        }
+    }
+</script>
+{% endblock %}
