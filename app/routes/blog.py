@@ -1,5 +1,7 @@
 import json
-from flask import Blueprint, render_template, redirect, url_for, flash, request, abort
+import os
+import requests
+from flask import Blueprint, render_template, redirect, url_for, flash, request, abort, jsonify
 from flask_login import login_required, current_user
 from app import db
 from app.models import BlogFront, Post, Follow, PostReport, Product, Store
@@ -7,9 +9,6 @@ from datetime import datetime, timedelta
 
 blog_bp = Blueprint('blog', __name__)
 
-# -------------------------------------------------------------
-# 🌐 DISCOVER FEED
-# -------------------------------------------------------------
 @blog_bp.route('/discover')
 def discover():
     tab = request.args.get('tab', 'latest')
@@ -28,9 +27,6 @@ def discover():
     posts = query.order_by(Post.is_pinned.desc(), Post.created_at.desc()).paginate(page=page, per_page=10, error_out=False)
     return render_template('blog/discover.html', posts=posts, current_tab=tab)
 
-# -------------------------------------------------------------
-# ✨ CREATE BLOG FRONT
-# -------------------------------------------------------------
 @blog_bp.route('/create', methods=['GET', 'POST'])
 @login_required
 def create_blog_front():
@@ -52,44 +48,30 @@ def create_blog_front():
         return redirect(url_for('blog.view_blog', slug=slug))
     return render_template('blog/create.html')
 
-# -------------------------------------------------------------
-# 👁️ VIEW BLOG PROFILE
-# -------------------------------------------------------------
 @blog_bp.route('/<slug>')
 def view_blog(slug):
     blog = BlogFront.query.filter_by(slug=slug).first_or_404()
     is_following = False
     if current_user.is_authenticated:
         is_following = Follow.query.filter_by(follower_id=current_user.id, followed_id=blog.id).first() is not None
-
     if current_user.is_authenticated and current_user.id == blog.user_id:
         posts = blog.posts.order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
     else:
         posts = blog.posts.filter_by(visibility='public').order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
-
+    
     # 🎨 CUSTOM DESIGN RENDERER
     if blog.custom_html and blog.custom_html.strip():
         try:
             from flask import render_template_string
-            # Render their custom HTML, passing necessary variables
-            rendered = render_template_string(
-                blog.custom_html, 
-                blog=blog, 
-                posts=posts, 
-                current_user=current_user,
-                is_following=is_following
-            )
+            rendered = render_template_string(blog.custom_html, blog=blog, posts=posts, current_user=current_user, is_following=is_following)
             return rendered
         except Exception as e:
             flash("Your custom design has an error. Showing default layout.", "warning")
-            # Fallback to default if there's an error
             blog.custom_html = '' 
             db.session.commit()
 
     return render_template('blog/view.html', blog=blog, posts=posts, is_following=is_following)
-# -------------------------------------------------------------
-# 📝 CREATE POST (Phase 5: Product Promotion)
-# -------------------------------------------------------------
+
 @blog_bp.route('/<slug>/post/new', methods=['GET', 'POST'])
 @login_required
 def create_post(slug):
@@ -109,7 +91,6 @@ def create_post(slug):
             flash('Post content cannot be empty.', 'danger')
             return render_template('blog/post_create.html', blog=blog, user_products=Product.query.join(Store).filter(Store.user_id == current_user.id).all())
 
-        # --- PHASE 5: PROMO LOGIC ---
         promo_data = {}
         promo_type = request.form.get('promo_type', 'none')
         if promo_type == 'own':
@@ -133,9 +114,6 @@ def create_post(slug):
     user_products = Product.query.join(Store).filter(Store.user_id == current_user.id).all()
     return render_template('blog/post_create.html', blog=blog, user_products=user_products)
 
-# -------------------------------------------------------------
-# 🤝 FOLLOW / UNFOLLOW
-# -------------------------------------------------------------
 @blog_bp.route('/<slug>/follow', methods=['POST'])
 @login_required
 def toggle_follow(slug):
@@ -150,9 +128,6 @@ def toggle_follow(slug):
     db.session.commit()
     return redirect(url_for('blog.view_blog', slug=slug))
 
-# -------------------------------------------------------------
-# 🚩 REPORT POST (Phase 6)
-# -------------------------------------------------------------
 @blog_bp.route('/post/<int:post_id>/report', methods=['POST'])
 @login_required
 def report_post(post_id):
@@ -167,6 +142,15 @@ def report_post(post_id):
     flash('Post reported. Admins will review it.', 'success')
     return redirect(request.referrer or url_for('blog.discover'))
 
+@blog_bp.route('/post/<int:post_id>/delete', methods=['POST'])
+@login_required
+def delete_post(post_id):
+    post = Post.query.get_or_404(post_id)
+    if current_user.id != post.author_blog.user_id: abort(403)
+    db.session.delete(post)
+    db.session.commit()
+    flash('Post deleted permanently.', 'success')
+    return redirect(url_for('blog.view_blog', slug=post.author_blog.slug))
 
 # -------------------------------------------------------------
 # 🎨 EDIT BLOG DESIGN
@@ -175,8 +159,7 @@ def report_post(post_id):
 @login_required
 def edit_blog_design(slug):
     blog = BlogFront.query.filter_by(slug=slug).first_or_404()
-    if current_user.id != blog.user_id:
-        abort(403)
+    if current_user.id != blog.user_id: abort(403)
 
     if request.method == 'POST':
         blog.custom_html = request.form.get('custom_html', '')
@@ -187,17 +170,49 @@ def edit_blog_design(slug):
     return render_template('blog/design.html', blog=blog)
 
 # -------------------------------------------------------------
-# 🗑️ DELETE POST
+# ✨ ASYNC AI GENERATOR TRIGGER
 # -------------------------------------------------------------
-@blog_bp.route('/post/<int:post_id>/delete', methods=['POST'])
+@blog_bp.route('/<slug>/generate-design', methods=['POST'])
 @login_required
-def delete_post(post_id):
-    post = Post.query.get_or_404(post_id)
-    # Security: Only the owner of the blog can delete the post
-    if current_user.id != post.author_blog.user_id:
-        abort(403)
-        
-    db.session.delete(post)
+def generate_design(slug):
+    blog = BlogFront.query.filter_by(slug=slug).first_or_404()
+    if current_user.id != blog.user_id: abort(403)
+
+    prompt = request.form.get('prompt', '').strip()
+    if not prompt:
+        flash('Please enter a description.', 'warning')
+        return redirect(url_for('blog.edit_blog_design', slug=slug))
+
+    worker_url = os.environ.get('RENDER_WORKER_URL', 'https://marketplace-ai-worker-ko93.onrender.com/generate-blog-design')
+    builder_secret = os.environ.get('BUILDER_SECRET_KEY', '')
+    callback_url = "https://marketplace-beryl-delta.vercel.app/api/internal/blog-design-ready"
+
+    blog.design_status = 'generating'
+    blog.generated_html = '' # Clear old draft
     db.session.commit()
-    flash('Post deleted permanently.', 'success')
-    return redirect(url_for('blog.view_blog', slug=post.author_blog.slug))
+
+    try:
+        requests.post(worker_url, json={
+            "blog_id": blog.id,
+            "prompt": prompt,
+            "callback_url": callback_url,
+            "secret": builder_secret
+        }, timeout=2.0)
+        flash('✨ AI is designing your blog! The page will update automatically...', 'info')
+    except Exception as e:
+        blog.design_status = 'idle'
+        db.session.commit()
+        flash(f'Failed to connect to AI worker: {e}', 'danger')
+
+    return redirect(url_for('blog.edit_blog_design', slug=slug))
+
+# -------------------------------------------------------------
+# 📡 POLLING ENDPOINT FOR FRONTEND
+# -------------------------------------------------------------
+@blog_bp.route('/<slug>/design-status')
+@login_required
+def design_status(slug):
+    blog = BlogFront.query.filter_by(slug=slug).first_or_404()
+    if current_user.id != blog.user_id:
+        return jsonify({"status": "error"}), 403
+    return jsonify({"status": blog.design_status, "html": blog.generated_html})
