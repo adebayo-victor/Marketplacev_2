@@ -26,12 +26,6 @@
             --dark-oak: #2d1e14;
         }
 
-        /*
-         * Horizontal-overflow guard.
-         * overflow-x:hidden on BOTH html and body turns <body> into a scroll container,
-         * which silently disables `position: sticky` on the header. We keep it on <html>
-         * and use `clip` on <body> (clip does not create a scroll container).
-         */
         html { overflow-x: hidden; width: 100%; }
         body { overflow-x: clip; width: 100%; }
 
@@ -56,21 +50,10 @@
                 linear-gradient(rgba(9, 9, 11, 0.94), rgba(9, 9, 11, 0.94)),
                 url('/static/images/marketplace_bg.jpg') !important;
         }
-        body.dark-mode .nav-bar {
-            background: rgba(18, 18, 23, 0.95) !important;
-            border-bottom-color: #27272a !important;
-        }
+        body.dark-mode .nav-bar { background: rgba(18, 18, 23, 0.95) !important; border-bottom-color: #27272a !important; }
         body.dark-mode .brand-logo { color: #f4f4f5 !important; }
-        body.dark-mode .bg-white {
-            background-color: #121217 !important;
-            color: #f4f4f5 !important;
-            border-color: #27272a !important;
-        }
-        body.dark-mode input, body.dark-mode textarea, body.dark-mode select {
-            background-color: #18181b !important;
-            color: #f4f4f5 !important;
-            border-color: #27272a !important;
-        }
+        body.dark-mode .bg-white { background-color: #121217 !important; color: #f4f4f5 !important; border-color: #27272a !important; }
+        body.dark-mode input, body.dark-mode textarea, body.dark-mode select { background-color: #18181b !important; color: #f4f4f5 !important; border-color: #27272a !important; }
         body.dark-mode .text-dark-oak { color: #f4f4f5 !important; }
         body.dark-mode .text-stone-500 { color: #a1a1aa !important; }
 
@@ -82,20 +65,16 @@
             padding: 10px 4%; display: flex; justify-content: space-between;
             align-items: center; border-bottom: 1px solid #eee;
         }
-        @media (min-width: 768px) {
-            .nav-bar { padding: 18px 5%; }
-        }
+        @media (min-width: 768px) { .nav-bar { padding: 18px 5%; } }
 
         .brand-logo {
             font-family: 'Montserrat', sans-serif; font-weight: 700;
             letter-spacing: 2px; text-decoration: none; color: var(--dark-oak); font-size: 0.9rem;
             display: inline-flex; align-items: center; min-height: 44px;
         }
-        @media (min-width: 768px) {
-            .brand-logo { font-size: 1rem; min-height: 0; }
-        }
+        @media (min-width: 768px) { .brand-logo { font-size: 1rem; min-height: 0; } }
 
-        /* Mobile slide-down menu (hidden at md: and up) */
+        /* Mobile slide-down menu */
         .mobile-menu {
             position: absolute; left: 0; right: 0; top: 100%;
             background: #ffffff;
@@ -135,7 +114,6 @@
             letter-spacing: 1px; text-transform: uppercase; text-decoration: none;
             border: none; cursor: pointer; transition: 0.3s;
         }
-        /* 44px touch targets on phones only, desktop sizing is untouched */
         @media (max-width: 767px) {
             .btn-oak, .btn-clay {
                 min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
@@ -153,7 +131,6 @@
         @media (min-width: 768px) {
             .floating-support-btn { padding: 12px 18px; min-height: 0; font-size: 0.75rem; bottom: 24px; right: 24px; }
         }
-        /* Hidden while a drawer / modal is open so it never covers Checkout */
         body.overlay-open .floating-support-btn { display: none; }
     </style>
 </head>
@@ -174,13 +151,15 @@
             <div class="hidden md:flex items-center gap-4">
                 {% if current_user.is_authenticated %}
                     <a href="/dashboard" class="font-ui text-xs text-clay font-bold tracking-wider uppercase">Hub</a>
+                    
+                    <!-- 👇 NEW: DISCOVER LINK 👇 -->
+                    <a href="/blog/discover" class="font-ui text-xs text-[#2d1e14] font-bold tracking-wider uppercase hover:text-clay transition">Discover</a>
+                    <!-- 👆 END DISCOVER LINK 👆 -->
 
-                    <!-- 🎓 CAMPUS HUB (Only for students) -->
                     {% if current_user.is_student %}
                         <a href="/central" class="font-ui text-xs text-[#8d5b3e] font-bold tracking-wider uppercase hover:underline">🎓 Campus Hub</a>
                     {% endif %}
 
-                    <!-- ⚙️ SETTINGS LINK -->
                     <a href="/account/settings" class="font-ui text-xs text-stone-600 font-semibold tracking-wider uppercase hover:text-clay transition">⚙️ Settings</a>
 
                     {% if current_user.is_admin %}
@@ -188,6 +167,7 @@
                     {% endif %}
                     <a href="{{ url_for('auth.logout') }}" class="font-ui text-xs text-rose-500 font-semibold tracking-wider uppercase">Log Out</a>
                 {% else %}
+                    <a href="/blog/discover" class="font-ui text-xs text-[#2d1e14] font-bold tracking-wider uppercase hover:text-clay transition">Discover</a> <!-- 👈 NEW FOR GUESTS -->
                     <a href="{{ url_for('auth.login') }}" class="font-ui text-xs text-stone-600 font-semibold tracking-wider uppercase">Log In</a>
                     <a href="{{ url_for('auth.register') }}" class="font-ui text-xs text-clay font-bold tracking-wider uppercase">Open Kiosk</a>
                 {% endif %}
@@ -210,6 +190,7 @@
         <nav id="mobileMenu" class="mobile-menu md:hidden" aria-label="Mobile navigation" aria-hidden="true">
             {% if current_user.is_authenticated %}
                 <a href="/dashboard" class="mm-link text-[#8d5b3e] font-bold">Hub</a>
+                <a href="/blog/discover" class="mm-link mm-neutral font-semibold">Discover</a> <!-- 👈 NEW -->
                 {% if current_user.is_student %}
                     <a href="/central" class="mm-link text-[#8d5b3e] font-bold">🎓 Campus Hub</a>
                 {% endif %}
@@ -219,6 +200,7 @@
                 {% endif %}
                 <a href="{{ url_for('auth.logout') }}" class="mm-link text-rose-500 font-semibold">Log Out</a>
             {% else %}
+                <a href="/blog/discover" class="mm-link mm-neutral font-semibold">Discover</a> <!-- 👈 NEW -->
                 <a href="{{ url_for('auth.login') }}" class="mm-link mm-neutral font-semibold">Log In</a>
                 <a href="{{ url_for('auth.register') }}" class="mm-link text-[#8d5b3e] font-bold">Open Kiosk</a>
             {% endif %}
