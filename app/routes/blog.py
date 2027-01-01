@@ -1,7 +1,8 @@
+import json
 from flask import Blueprint, render_template, redirect, url_for, flash, request, abort
 from flask_login import login_required, current_user
 from app import db
-from app.models import BlogFront, Post, Follow # 👈 Ensure Follow is imported
+from app.models import BlogFront, Post, Follow, PostReport, Product, Store
 from datetime import datetime, timedelta
 
 blog_bp = Blueprint('blog', __name__)
@@ -13,26 +14,18 @@ blog_bp = Blueprint('blog', __name__)
 def discover():
     tab = request.args.get('tab', 'latest')
     page = request.args.get('page', 1, type=int)
-
     query = Post.query.join(BlogFront).filter(Post.visibility == 'public')
 
-    if tab == 'articles':
-        query = query.filter(Post.post_type == 'article')
+    if tab == 'articles': query = query.filter(Post.post_type == 'article')
     elif tab == 'trending':
         seven_days_ago = datetime.utcnow() - timedelta(days=7)
         query = query.filter(Post.created_at >= seven_days_ago)
     elif tab == 'following':
-        if not current_user.is_authenticated:
-            return redirect(url_for('auth.login'))
+        if not current_user.is_authenticated: return redirect(url_for('auth.login'))
         followed_ids = [f.followed_id for f in Follow.query.filter_by(follower_id=current_user.id).all()]
-        if not followed_ids:
-            query = query.filter(Post.id == -1) 
-        else:
-            query = query.filter(Post.blog_front_id.in_(followed_ids))
+        query = query.filter(Post.blog_front_id.in_(followed_ids)) if followed_ids else query.filter(Post.id == -1)
 
-    posts = query.order_by(Post.is_pinned.desc(), Post.created_at.desc()).paginate(
-        page=page, per_page=10, error_out=False
-    )
+    posts = query.order_by(Post.is_pinned.desc(), Post.created_at.desc()).paginate(page=page, per_page=10, error_out=False)
     return render_template('blog/discover.html', posts=posts, current_tab=tab)
 
 # -------------------------------------------------------------
@@ -41,65 +34,47 @@ def discover():
 @blog_bp.route('/create', methods=['GET', 'POST'])
 @login_required
 def create_blog_front():
-    if current_user.blog_front:
-        return redirect(url_for('blog.view_blog', slug=current_user.blog_front.slug))
-
+    if current_user.blog_front: return redirect(url_for('blog.view_blog', slug=current_user.blog_front.slug))
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
         slug = request.form.get('slug', '').strip().lower().replace(' ', '-')
         category = request.form.get('category', 'General').strip()
         bio = request.form.get('bio', '').strip()
-
         if not name or not slug:
             flash('Name and Username (slug) are required.', 'danger')
             return render_template('blog/create.html')
-
         if BlogFront.query.filter_by(slug=slug).first():
             flash('That username is already taken.', 'warning')
             return render_template('blog/create.html')
-
-        new_blog = BlogFront(
-            user_id=current_user.id,
-            name=name,
-            slug=slug,
-            category=category,
-            bio=bio
-        )
-        db.session.add(new_blog)
-        db.session.commit()
+        new_blog = BlogFront(user_id=current_user.id, name=name, slug=slug, category=category, bio=bio)
+        db.session.add(new_blog); db.session.commit()
         flash('🎉 Your Blog Front is live!', 'success')
         return redirect(url_for('blog.view_blog', slug=slug))
-
     return render_template('blog/create.html')
 
 # -------------------------------------------------------------
-# 👁️ VIEW BLOG PROFILE (Updated to pass 'is_following')
+# 👁️ VIEW BLOG PROFILE
 # -------------------------------------------------------------
 @blog_bp.route('/<slug>')
 def view_blog(slug):
     blog = BlogFront.query.filter_by(slug=slug).first_or_404()
-    
-    # Check if current user is following this blog
     is_following = False
     if current_user.is_authenticated:
         is_following = Follow.query.filter_by(follower_id=current_user.id, followed_id=blog.id).first() is not None
-
     if current_user.is_authenticated and current_user.id == blog.user_id:
         posts = blog.posts.order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
     else:
         posts = blog.posts.filter_by(visibility='public').order_by(Post.is_pinned.desc(), Post.created_at.desc()).all()
-    
     return render_template('blog/view.html', blog=blog, posts=posts, is_following=is_following)
 
 # -------------------------------------------------------------
-# 📝 CREATE POST
+# 📝 CREATE POST (Phase 5: Product Promotion)
 # -------------------------------------------------------------
 @blog_bp.route('/<slug>/post/new', methods=['GET', 'POST'])
 @login_required
 def create_post(slug):
     blog = BlogFront.query.filter_by(slug=slug).first_or_404()
-    if current_user.id != blog.user_id:
-        abort(403)
+    if current_user.id != blog.user_id: abort(403)
 
     if request.method == 'POST':
         post_type = request.form.get('post_type', 'short')
@@ -109,46 +84,65 @@ def create_post(slug):
 
         if post_type == 'article' and not title:
             flash('Articles must have a title.', 'danger')
-            return render_template('blog/post_create.html', blog=blog)
+            return render_template('blog/post_create.html', blog=blog, user_products=Product.query.join(Store).filter(Store.user_id == current_user.id).all())
         if not content:
             flash('Post content cannot be empty.', 'danger')
-            return render_template('blog/post_create.html', blog=blog)
+            return render_template('blog/post_create.html', blog=blog, user_products=Product.query.join(Store).filter(Store.user_id == current_user.id).all())
+
+        # --- PHASE 5: PROMO LOGIC ---
+        promo_data = {}
+        promo_type = request.form.get('promo_type', 'none')
+        if promo_type == 'own':
+            product_id = request.form.get('promo_product_id')
+            if product_id:
+                product = Product.query.join(Store).filter(Product.id == product_id, Store.user_id == current_user.id).first()
+                if product:
+                    promo_data = {'type': 'own', 'product_id': product.id, 'title': product.name, 'price': f"₦{product.current_price:,.0f}", 'image': product.image, 'store_slug': product.store.slug, 'url': f"/{product.store.slug}"}
+        elif promo_type == 'external':
+            promo_data = {'type': 'external', 'url': request.form.get('promo_url', '').strip(), 'title': request.form.get('promo_title', '').strip(), 'image': request.form.get('promo_image', '').strip(), 'price': request.form.get('promo_price', '').strip()}
 
         new_post = Post(
-            blog_front_id=blog.id,
-            post_type=post_type,
-            title=title if title else None,
-            content=content,
-            visibility=visibility
+            blog_front_id=blog.id, post_type=post_type, title=title if title else None,
+            content=content, visibility=visibility,
+            promoted_products=json.dumps(promo_data) if promo_data else '[]'
         )
-        db.session.add(new_post)
-        db.session.commit()
+        db.session.add(new_post); db.session.commit()
         flash('✨ Post published successfully!', 'success')
         return redirect(url_for('blog.view_blog', slug=blog.slug))
 
-    return render_template('blog/post_create.html', blog=blog)
+    user_products = Product.query.join(Store).filter(Store.user_id == current_user.id).all()
+    return render_template('blog/post_create.html', blog=blog, user_products=user_products)
 
 # -------------------------------------------------------------
-# 🤝 NEW: FOLLOW / UNFOLLOW ACTION
+# 🤝 FOLLOW / UNFOLLOW
 # -------------------------------------------------------------
 @blog_bp.route('/<slug>/follow', methods=['POST'])
 @login_required
 def toggle_follow(slug):
     blog = BlogFront.query.filter_by(slug=slug).first_or_404()
-    
     if current_user.id == blog.user_id:
-        flash("You can't follow your own blog!", 'warning')
-        return redirect(url_for('blog.view_blog', slug=slug))
-
+        flash("You can't follow your own blog!", 'warning'); return redirect(url_for('blog.view_blog', slug=slug))
     existing_follow = Follow.query.filter_by(follower_id=current_user.id, followed_id=blog.id).first()
-    
     if existing_follow:
-        db.session.delete(existing_follow)
-        flash(f'Unfollowed {blog.name}', 'info')
+        db.session.delete(existing_follow); flash(f'Unfollowed {blog.name}', 'info')
     else:
-        new_follow = Follow(follower_id=current_user.id, followed_id=blog.id)
-        db.session.add(new_follow)
-        flash(f'Now following {blog.name}! 🎉', 'success')
-
+        db.session.add(Follow(follower_id=current_user.id, followed_id=blog.id)); flash(f'Now following {blog.name}! 🎉', 'success')
     db.session.commit()
     return redirect(url_for('blog.view_blog', slug=slug))
+
+# -------------------------------------------------------------
+# 🚩 REPORT POST (Phase 6)
+# -------------------------------------------------------------
+@blog_bp.route('/post/<int:post_id>/report', methods=['POST'])
+@login_required
+def report_post(post_id):
+    post = Post.query.get_or_404(post_id)
+    reason = request.form.get('reason', '').strip()
+    if not reason:
+        flash('Please provide a reason.', 'warning'); return redirect(request.referrer or url_for('blog.discover'))
+    if PostReport.query.filter_by(post_id=post_id, reporter_id=current_user.id).first():
+        flash('You have already reported this post.', 'warning'); return redirect(request.referrer or url_for('blog.discover'))
+    db.session.add(PostReport(post_id=post_id, reporter_id=current_user.id, reason=reason))
+    db.session.commit()
+    flash('Post reported. Admins will review it.', 'success')
+    return redirect(request.referrer or url_for('blog.discover'))
