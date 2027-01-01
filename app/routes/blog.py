@@ -7,8 +7,9 @@ blog_bp = Blueprint('blog', __name__)
 
 @blog_bp.route('/discover')
 def discover():
-    # Phase 1: Just a placeholder for the feed
-    return render_template('blog/discover.html')
+    # Fetch all blog fronts to show on the discover page
+    blogs = BlogFront.query.order_by(BlogFront.created_at.desc()).all()
+    return render_template('blog/discover.html', blogs=blogs)
 
 @blog_bp.route('/blog/create', methods=['GET', 'POST'])
 @login_required
