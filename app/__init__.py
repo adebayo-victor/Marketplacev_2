@@ -1,4 +1,5 @@
 import os
+import json
 from flask import Flask, render_template
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager
@@ -81,3 +82,15 @@ def create_app(config_class=Config):
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
     return app
+
+
+    # ==============================================================================
+    # CUSTOM JINJA FILTERS
+    # ==============================================================================
+    @app.template_filter('from_json')
+    def from_json_filter(value):
+        """Safely parse JSON strings in templates."""
+        try:
+            return json.loads(value) if value else None
+        except (ValueError, TypeError):
+            return None
