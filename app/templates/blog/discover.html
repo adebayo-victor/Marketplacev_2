@@ -1,36 +1,55 @@
 {% extends 'base.html' %}
-{% block title %}Discover Blog Fronts // Marketplace{% endblock %}
+{% block title %}Discover Feed // Marketplace{% endblock %}
 
 {% block content %}
 <div class="min-h-screen bg-[#f9f5f0] py-10 px-4">
-    <div class="max-w-6xl mx-auto">
-        <div class="text-center mb-10">
-            <h1 class="font-ui text-3xl md:text-4xl font-bold text-[#2d1e14] m-0">Discover Creators</h1>
-            <p class="font-serif italic text-[#78716c] mt-2">Explore stories, insights, and products from our community.</p>
+    <div class="max-w-2xl mx-auto">
+        
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="font-ui text-3xl md:text-4xl font-bold text-[#2d1e14] m-0">Discover</h1>
+            <p class="font-serif italic text-[#78716c] mt-2">Stories, insights, and products from our community.</p>
         </div>
 
-        <!-- In Phase 3, we will replace this with a real feed of posts -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {% for blog in blogs %}
-            <a href="/blog/{{ blog.slug }}" class="bg-white p-6 rounded-xl shadow-sm border border-[#e7e5e4] hover:shadow-md transition group no-underline">
-                <div class="flex items-center gap-4 mb-4">
-                    <div class="w-12 h-12 rounded-full bg-[#f5f5f4] flex items-center justify-center text-xl group-hover:scale-110 transition">✍️</div>
-                    <div>
-                        <h3 class="font-ui text-base font-bold text-[#2d1e14] m-0">{{ blog.name }}</h3>
-                        <p class="font-ui text-xs text-[#8d5b3e]">@{{ blog.slug }}</p>
-                    </div>
-                </div>
-                <p class="font-serif text-sm text-[#78716c] line-clamp-2 mb-4">{{ blog.bio or 'Check out this blog!' }}</p>
-                <span class="inline-block px-3 py-1 bg-[#f9f5f0] text-[#8d5b3e] font-ui text-[0.65rem] font-bold uppercase tracking-wider rounded-full">{{ blog.category }}</span>
-            </a>
+        <!-- Tabs -->
+        <div class="flex gap-6 border-b border-[#e7e5e4] mb-8 overflow-x-auto no-scrollbar">
+            <a href="?tab=latest" class="pb-3 font-ui text-sm font-bold no-underline whitespace-nowrap {{ 'border-b-2 border-[#8d5b3e] text-[#8d5b3e]' if current_tab == 'latest' else 'text-[#78716c] hover:text-[#2d1e14]' }}">Latest</a>
+            <a href="?tab=articles" class="pb-3 font-ui text-sm font-bold no-underline whitespace-nowrap {{ 'border-b-2 border-[#8d5b3e] text-[#8d5b3e]' if current_tab == 'articles' else 'text-[#78716c] hover:text-[#2d1e14]' }}">Articles</a>
+            <a href="?tab=trending" class="pb-3 font-ui text-sm font-bold no-underline whitespace-nowrap {{ 'border-b-2 border-[#8d5b3e] text-[#8d5b3e]' if current_tab == 'trending' else 'text-[#78716c] hover:text-[#2d1e14]' }}">Trending</a>
+            <a href="?tab=following" class="pb-3 font-ui text-sm font-bold no-underline whitespace-nowrap {{ 'border-b-2 border-[#8d5b3e] text-[#8d5b3e]' if current_tab == 'following' else 'text-[#78716c] hover:text-[#2d1e14]' }}">Following</a>
+        </div>
+
+        <!-- Feed -->
+        <div class="space-y-6">
+            {% for post in posts.items %}
+                {% include 'blog/post_card.html' %}
             {% else %}
-            <div class="col-span-full text-center py-20 bg-white rounded-2xl border border-dashed border-[#e7e5e4]">
-                <h3 class="font-ui text-lg font-bold text-[#2d1e14]">No Blog Fronts yet</h3>
-                <p class="font-serif italic text-sm text-[#78716c] mt-2">Be the first to create a Blog Front and start publishing!</p>
-                <a href="/blog/create" class="inline-block mt-6 px-6 py-3 bg-[#8d5b3e] text-white font-ui text-sm font-bold rounded-lg no-underline">Create Yours</a>
-            </div>
+                <div class="text-center py-20 bg-white rounded-2xl border border-dashed border-[#e7e5e4]">
+                    <div class="text-4xl mb-4">🔍</div>
+                    <h3 class="font-ui text-lg font-bold text-[#2d1e14]">No posts found</h3>
+                    <p class="font-serif italic text-sm text-[#78716c] mt-2">
+                        {% if current_tab == 'following' %}
+                            You aren't following anyone yet. Visit the Latest tab to discover creators!
+                        {% else %}
+                            Check back soon for new content.
+                        {% endif %}
+                    </p>
+                </div>
             {% endfor %}
         </div>
+
+        <!-- Pagination -->
+        {% if posts.has_prev or posts.has_next %}
+        <div class="flex justify-center gap-4 mt-10">
+            {% if posts.has_prev %}
+                <a href="?page={{ posts.prev_num }}&tab={{ current_tab }}" class="px-6 py-2 bg-white border border-[#e7e5e4] rounded-lg font-ui text-sm font-bold text-[#8d5b3e] hover:bg-[#f9f5f0] no-underline">&larr; Newer</a>
+            {% endif %}
+            {% if posts.has_next %}
+                <a href="?page={{ posts.next_num }}&tab={{ current_tab }}" class="px-6 py-2 bg-[#8d5b3e] text-white rounded-lg font-ui text-sm font-bold hover:bg-[#7a4e34] no-underline">Older &rarr;</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
     </div>
 </div>
 {% endblock %}
