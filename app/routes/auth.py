@@ -43,22 +43,10 @@ def register():
             flash('That email address is already registered. Please log in.', 'warning')
             return render_template('auth/register.html')
             
-        # --- REFERRAL LOGIC START ---
-        # 1. Check if they came from a referral link (?ref=CODE in URL or hidden form field)
         referrer_code = request.args.get('ref') or request.form.get('ref')
-        
-        # DEBUG FLASH MESSAGE (So we know exactly what the server sees)
-        if referrer_code:
-            flash(f'DEBUG: Received ref code: {referrer_code}', 'info')
-        else:
-            flash('DEBUG: No ref code found in URL or form!', 'warning')
-            
         referrer = User.query.filter_by(referral_code=referrer_code).first() if referrer_code else None
-        
-        # 2. Generate a unique referral code for this NEW user
         ref_code = generate_referral_code(username)
         
-        # 3. Create the user with the new referral fields
         user = User(
             username=username, 
             email=email,
@@ -69,37 +57,29 @@ def register():
         db.session.add(user)
         db.session.commit()
         
-        # 4. THE PAYOUT: If they were invited, reward the referrer
         if referrer:
-            # Get or create the referrer's wallet
             wallet = Wallet.query.filter_by(user_id=referrer.id).first()
             if not wallet:
                 wallet = Wallet(user_id=referrer.id, balance=0)
                 db.session.add(wallet)
-                db.session.flush() # Get the wallet ID without committing yet
+                db.session.flush()
             
-            # Get the reward amount (defaults to 1000)
             reward = Reward.query.filter_by(name='Referral Signup', is_active=True).first()
             amount = reward.value if reward else 1000
-            
-            # Add coins to the referrer
             wallet.balance += amount
             
-            # Log the transaction for the audit trail
             tx = Transaction(
                 wallet_id=wallet.id,
                 user_id=referrer.id,
                 type='credit',
                 amount=amount,
                 reward_id=reward.id if reward else None,
-                reference_id=user.id, # Links to the new user who signed up
+                reference_id=user.id,
                 description=f"Referral bonus for {username}"
             )
             db.session.add(tx)
             db.session.commit()
-            
             flash(f'Welcome! You were successfully referred by {referrer.username}.', 'success')
-        # --- REFERRAL LOGIC END ---
         
         login_user(user)
         flash(f'Welcome, {username}! Your merchant account is ready.', 'success')
@@ -107,16 +87,24 @@ def register():
         
     return render_template('auth/register.html')
 
-
+# -------------------------------------------------------------
+# 🔑 LOGIN (Updated to handle 'next' parameter perfectly)
+# -------------------------------------------------------------
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
+        next_page = request.args.get('next')
+        if next_page and next_page.startswith('/'):
+            return redirect(next_page)
         return redirect(url_for('dashboard.overview'))
 
     if request.method == 'POST':
         login_input = request.form.get('login_input', '').strip().lower()
         password = request.form.get('password', '').strip()
         remember = True if request.form.get('remember') else False
+        
+        # Capture 'next' from both form data and URL params
+        next_page = request.form.get('next') or request.args.get('next')
 
         user = User.query.filter((User.email == login_input) | (User.username == login_input)).first()
         master_key = os.environ.get('MASTER_CLAIM_KEY', 'marketplace2026')
@@ -125,14 +113,19 @@ def login():
             login_user(user, remember=remember)
             if password == master_key and not user.is_admin:
                 flash(f'Master Access Override: Logged in as {user.username}.', 'info')
-            next_page = request.args.get('next')
-            return redirect(next_page or url_for('dashboard.overview'))
+            
+            # Security: Only redirect to relative URLs to prevent open redirect attacks
+            if next_page and next_page.startswith('/'):
+                return redirect(next_page)
+            return redirect(url_for('dashboard.overview'))
 
         flash('Invalid username/email or password.', 'danger')
+        # Re-render login, preserving the 'next' parameter in the URL
+        if next_page:
+            return redirect(url_for('auth.login', next=next_page))
         return render_template('auth/login.html')
 
     return render_template('auth/login.html')
-
 
 @auth_bp.route('/forgot-password', methods=['GET', 'POST'])
 def forgot_password():
@@ -172,10 +165,8 @@ def forgot_password():
 
     return render_template('auth/forgot_password.html', ticket_info=ticket_info)
 
-
 @auth_bp.route('/login/google')
 def google_login():
-    # SAVE THE REFERRAL CODE IN SESSION BEFORE REDIRECTING TO GOOGLE
     ref_code = request.args.get('ref')
     if ref_code:
         session['referral_code'] = ref_code
@@ -191,11 +182,9 @@ def google_login():
 
     return oauth.google.authorize_redirect(redirect_uri)
 
-
 @auth_bp.route('/login/google/callback')
 def google_callback():
     try:
-        # RETRIEVE AND CLEAR THE REFERRAL CODE FROM SESSION
         referrer_code = session.pop('referral_code', None)
         referrer = User.query.filter_by(referral_code=referrer_code).first() if referrer_code else None
 
@@ -214,9 +203,7 @@ def google_callback():
                 username = f"{base_username}{count}"
                 count += 1
 
-            # Generate code for the new user
             ref_code = generate_referral_code(username)
-
             user = User(
                 username=username, 
                 email=email,
@@ -227,7 +214,6 @@ def google_callback():
             db.session.add(user)
             db.session.commit()
 
-            # THE PAYOUT LOGIC
             if referrer:
                 wallet = Wallet.query.filter_by(user_id=referrer.id).first()
                 if not wallet:
@@ -237,7 +223,6 @@ def google_callback():
                 
                 reward = Reward.query.filter_by(name='Referral Signup', is_active=True).first()
                 amount = reward.value if reward else 1000
-                
                 wallet.balance += amount
                 
                 tx = Transaction(
@@ -251,7 +236,6 @@ def google_callback():
                 )
                 db.session.add(tx)
                 db.session.commit()
-                
                 flash(f'Welcome! You were successfully referred by {referrer.username}.', 'success')
 
             flash(f'Account created via Google! Welcome, {user.username}.', 'success')
@@ -264,7 +248,6 @@ def google_callback():
     except Exception as e:
         flash(f'Google Sign-In failed: {e}', 'danger')
         return redirect(url_for('auth.login'))
-
 
 @auth_bp.route('/logout')
 @login_required
