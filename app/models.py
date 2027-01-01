@@ -312,3 +312,49 @@ class Task(db.Model):
     price = db.Column(db.Integer, nullable=False)
     description = db.Column(db.Text, nullable=True)
     is_active = db.Column(db.Boolean, default=True)
+
+
+# ==============================================================================
+# BLOG FRONT & SOCIAL MODELS
+# ==============================================================================
+
+class BlogFront(db.Model):
+    __tablename__ = 'blog_fronts'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), unique=True, nullable=False)
+    slug = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    bio = db.Column(db.Text, default='')
+    category = db.Column(db.String(50), default='General')
+    profile_image = db.Column(db.String(500), default='default_profile.png')
+    cover_image = db.Column(db.String(500), default='default_cover.png')
+    social_links = db.Column(db.Text, default='{}')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    posts = db.relationship('Post', backref='author_blog', lazy='dynamic', cascade="all, delete-orphan")
+    # This backref allows us to use: current_user.blog_front
+    owner = db.relationship('User', backref=db.backref('blog_front', uselist=False))
+
+
+class Post(db.Model):
+    __tablename__ = 'posts'
+
+    id = db.Column(db.Integer, primary_key=True)
+    blog_front_id = db.Column(db.Integer, db.ForeignKey('blog_fronts.id'), nullable=False)
+    post_type = db.Column(db.String(20), default='short') # article, short, poll
+    title = db.Column(db.String(200), nullable=True)
+    content = db.Column(db.Text, default='')
+    visibility = db.Column(db.String(20), default='public') # public, followers, draft
+    is_pinned = db.Column(db.Boolean, default=False)
+    promoted_products = db.Column(db.Text, default='[]')
+    poll_data = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Follow(db.Model):
+    __tablename__ = 'follows'
+
+    follower_id = db.Column(db.Integer, db.ForeignKey('users.id'), primary_key=True)
+    followed_id = db.Column(db.Integer, db.ForeignKey('blog_fronts.id'), primary_key=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
