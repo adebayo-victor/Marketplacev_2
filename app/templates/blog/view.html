@@ -57,9 +57,10 @@
             <div class="text-center py-20 bg-white rounded-2xl border border-dashed border-[#e7e5e4]">
                 <div class="text-4xl mb-4">📝</div>
                 <h3 class="font-ui text-lg font-bold text-[#2d1e14]">No posts yet</h3>
-                <p class="font-serif italic text-sm text-[#78716c] mt-2">
+                                <p class="font-serif italic text-sm text-[#78716c] mt-2">
                     {% if current_user.is_authenticated and current_user.id == blog.user_id %}
-                        You haven't published anything yet. Start writing your first post!
+                        You haven't published anything yet. 
+                        <a href="/blog/{{ blog.slug }}/post/new" class="text-[#8d5b3e] font-bold underline">Write your first post!</a>
                     {% else %}
                         This creator hasn't published anything yet. Check back soon!
                     {% endif %}
