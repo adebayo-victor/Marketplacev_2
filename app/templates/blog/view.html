@@ -36,7 +36,7 @@
                         </button>
                     </form>
                 {% else %}
-                    <a href="/login" class="px-6 py-2 bg-[#2d1e14] text-white font-ui text-sm font-bold rounded-full hover:bg-[#1a110b] transition no-underline">Log in to Follow</a>
+                    <a href="{{ url_for('auth.login', next=request.url) }}" class="px-6 py-2 bg-[#2d1e14] text-white font-ui text-sm font-bold rounded-full hover:bg-[#1a110b] transition no-underline">Log in to Follow</a>
                 {% endif %}
             </div>
         </div>
