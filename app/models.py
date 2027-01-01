@@ -247,6 +247,7 @@ class BlogFront(db.Model):
     profile_image = db.Column(db.String(500), default='default_profile.png')
     cover_image = db.Column(db.String(500), default='default_cover.png')
     social_links = db.Column(db.Text, default='{}')
+    custom_html = db.Column(db.Text, default='') # 👈 ADD THIS
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     posts = db.relationship('Post', backref='author_blog', lazy='dynamic', cascade="all, delete-orphan")
     owner = db.relationship('User', backref=db.backref('blog_front', uselist=False))
